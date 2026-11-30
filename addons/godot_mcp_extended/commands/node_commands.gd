@@ -73,10 +73,92 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 				"properties": {"path": {"type": "string"}, "script_path": {"type": "string"}},
 				"required": ["path", "script_path"],
 			}))
+	registry.add("node.duplicate", _duplicate,
+		MCPToolOptions.new() \
+			.with_description("Duplicate a node (with children, scripts and signals) under the same or another parent.") \
+			.with_schema({
+				"type": "object",
+				"properties": {
+					"path": {"type": "string"},
+					"new_name": {"type": "string", "description": "Name for the copy (default: original + suffix)"},
+					"parent": {"type": "string", "description": "New parent NodePath (default: same parent)"},
+				},
+				"required": ["path"],
+			}))
+	registry.add("node.rename", _rename,
+		MCPToolOptions.new() \
+			.with_description("Rename a node (invalid characters are sanitized, sibling collisions get a numeric suffix).") \
+			.with_schema({
+				"type": "object",
+				"properties": {"path": {"type": "string"}, "new_name": {"type": "string"}},
+				"required": ["path", "new_name"],
+			}))
+	registry.add("node.reparent", _reparent,
+		MCPToolOptions.new() \
+			.with_description("Move a node to a new parent, optionally keeping its global transform.") \
+			.with_schema({
+				"type": "object",
+				"properties": {
+					"path": {"type": "string"},
+					"new_parent": {"type": "string"},
+					"keep_global_transform": {"type": "boolean", "default": true},
+				},
+				"required": ["path", "new_parent"],
+			}))
+	registry.add("node.move_child", _move_child,
+		MCPToolOptions.new() \
+			.with_description("Reorder a node among its siblings (sibling index).") \
+			.with_schema({
+				"type": "object",
+				"properties": {"path": {"type": "string"}, "index": {"type": "integer"}},
+				"required": ["path", "index"],
+			}))
+	registry.add("node.list_signals", _list_signals,
+		MCPToolOptions.new() \
+			.with_description("List the signals of a node and their current connections.") \
+			.mark_read_only() \
+			.with_schema({
+				"type": "object",
+				"properties": {"path": {"type": "string"}},
+				"required": ["path"],
+			}))
+	registry.add("node.connect_signal", _connect_signal,
+		MCPToolOptions.new() \
+			.with_description("Connect a node's signal to a method of another node (saved with the scene).") \
+			.with_schema({
+				"type": "object",
+				"properties": {
+					"path": {"type": "string"},
+					"signal": {"type": "string"},
+					"target": {"type": "string", "description": "NodePath of the target node"},
+					"method": {"type": "string"},
+					"deferred": {"type": "boolean", "default": false},
+				},
+				"required": ["path", "signal", "target", "method"],
+			}))
+	registry.add("node.disconnect_signal", _disconnect_signal,
+		MCPToolOptions.new() \
+			.with_description("Disconnect a signal connection between two nodes.") \
+			.with_schema({
+				"type": "object",
+				"properties": {
+					"path": {"type": "string"},
+					"signal": {"type": "string"},
+					"target": {"type": "string"},
+					"method": {"type": "string"},
+				},
+				"required": ["path", "signal", "target", "method"],
+			}))
 
 
 func _scene_root() -> Node:
 	return EditorInterface.get_edited_scene_root()
+
+
+func _rel(node: Node) -> String:
+	## NodePath relativo a la raíz de la escena abierta (formato de los params).
+	var root := _scene_root()
+	return String(root.get_path_to(node)) if root != null else String(node.get_path())
 
 
 func _find(path: String) -> Node:
@@ -106,7 +188,7 @@ func _create(params: Dictionary) -> Dictionary:
 		for prop in params["properties"]:
 			node.set(prop, _decode_value(params["properties"][prop]))
 	EditorInterface.mark_scene_as_unsaved()
-	return {"success": true, "path": String(node.get_path())}
+	return {"success": true, "path": _rel(node)}
 
 
 func _delete(params: Dictionary) -> Dictionary:
@@ -176,6 +258,174 @@ func _set_script(params: Dictionary) -> Dictionary:
 	node.set_script(load(script_path))
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true}
+
+
+func _duplicate(params: Dictionary) -> Dictionary:
+	var root := _scene_root()
+	var node := _find(String(params.get("path", "")))
+	if root == null:
+		return {"success": false, "error": "no open scene", "code": "NO_SCENE"}
+	if node == null:
+		return {"success": false, "error": "node not found", "code": "NODE_NOT_FOUND"}
+	if node == root:
+		return {"success": false, "error": "cannot duplicate the scene root", "code": "INVALID_PARAMS"}
+	var parent := node.get_parent()
+	if params.has("parent"):
+		parent = _find(String(params["parent"]))
+		if parent == null:
+			return {"success": false, "error": "parent not found", "code": "PARENT_NOT_FOUND"}
+	var dup := node.duplicate()
+	var base := String(params.get("new_name", "%s_copy" % node.name))
+	dup.name = _unique_child_name(parent, base)
+	parent.add_child(dup)
+	_set_owner_recursive(dup, root)
+	EditorInterface.mark_scene_as_unsaved()
+	return {"success": true, "path": _rel(dup)}
+
+
+func _rename(params: Dictionary) -> Dictionary:
+	var node := _find(String(params.get("path", "")))
+	if node == null:
+		return {"success": false, "error": "node not found", "code": "NODE_NOT_FOUND"}
+	var parent := node.get_parent()
+	var new_name := _unique_child_name(parent, String(params.get("new_name", "")))
+	if new_name.is_empty():
+		return {"success": false, "error": "empty new_name", "code": "INVALID_PARAMS"}
+	node.name = new_name
+	EditorInterface.mark_scene_as_unsaved()
+	return {"success": true, "path": _rel(node), "name": new_name}
+
+
+func _reparent(params: Dictionary) -> Dictionary:
+	var root := _scene_root()
+	var node := _find(String(params.get("path", "")))
+	if root == null:
+		return {"success": false, "error": "no open scene", "code": "NO_SCENE"}
+	if node == null or node == root:
+		return {"success": false, "error": "node not found (or is root)", "code": "NODE_NOT_FOUND"}
+	var new_parent := _find(String(params.get("new_parent", "")))
+	if new_parent == null:
+		return {"success": false, "error": "new parent not found", "code": "PARENT_NOT_FOUND"}
+	if new_parent == node or new_parent.is_ancestor_of(node):
+		return {"success": false, "error": "cannot re-parent a node under itself", "code": "INVALID_PARAMS"}
+	var keep := bool(params.get("keep_global_transform", true))
+	var t2: Transform2D
+	var t3: Transform3D
+	var n2 := node as Node2D
+	var n3 := node as Node3D
+	if keep and n2 != null:
+		t2 = n2.global_transform
+	elif keep and n3 != null:
+		t3 = n3.global_transform
+	node.get_parent().remove_child(node)
+	new_parent.add_child(node)
+	if keep and n2 != null:
+		n2.global_transform = t2
+	elif keep and n3 != null:
+		n3.global_transform = t3
+	_set_owner_recursive(node, root)
+	EditorInterface.mark_scene_as_unsaved()
+	return {"success": true, "path": _rel(node)}
+
+
+func _move_child(params: Dictionary) -> Dictionary:
+	var node := _find(String(params.get("path", "")))
+	if node == null:
+		return {"success": false, "error": "node not found", "code": "NODE_NOT_FOUND"}
+	var parent := node.get_parent()
+	var index := int(params.get("index", 0))
+	if index < 0 or index >= parent.get_child_count():
+		return {"success": false, "error": "index out of range", "code": "INVALID_PARAMS"}
+	parent.move_child(node, index)
+	EditorInterface.mark_scene_as_unsaved()
+	return {"success": true, "index": index}
+
+
+func _list_signals(params: Dictionary) -> Dictionary:
+	var node := _find(String(params.get("path", "")))
+	if node == null:
+		return {"success": false, "error": "node not found", "code": "NODE_NOT_FOUND"}
+	var signals := []
+	for s in node.get_signal_list():
+		var sig := {"name": s.get("name", ""), "args": []}
+		for a in s.get("args", []):
+			sig["args"].append(a.get("name", ""))
+		signals.append(sig)
+	var connections := []
+	var root := _scene_root()
+	for s in node.get_signal_list():
+		var sig_name := String(s.get("name", ""))
+		for c in node.get_signal_connection_list(sig_name):
+			var callable: Callable = c.get("callable")
+			var target_obj := callable.get_object() as Node
+			# Only connections inside the edited scene are meaningful here;
+			# editor-internal wiring (docks, SceneTreeEditor) is noise.
+			if target_obj == null or (root != null and not root.is_ancestor_of(target_obj)):
+				continue
+			connections.append({
+				"signal": sig_name,
+				"target": root.get_path_to(target_obj) if root != null else String(target_obj.get_path()),
+				"method": callable.get_method(),
+			})
+	return {"success": true, "signals": signals, "connections": connections}
+
+
+func _connect_signal(params: Dictionary) -> Dictionary:
+	var node := _find(String(params.get("path", "")))
+	var target := _find(String(params.get("target", "")))
+	if node == null:
+		return {"success": false, "error": "node not found", "code": "NODE_NOT_FOUND"}
+	if target == null:
+		return {"success": false, "error": "target node not found", "code": "NODE_NOT_FOUND"}
+	var sig := String(params.get("signal", ""))
+	var method := String(params.get("method", ""))
+	if not node.has_signal(sig):
+		return {"success": false, "error": "unknown signal %s" % sig, "code": "UNKNOWN_SIGNAL"}
+	var callable := Callable(target, method)
+	if node.is_connected(sig, callable):
+		return {"success": false, "error": "already connected", "code": "CONNECT_EXISTS"}
+	var flags := ConnectFlags.CONNECT_PERSIST
+	if bool(params.get("deferred", false)):
+		flags |= ConnectFlags.CONNECT_DEFERRED
+	var err := node.connect(sig, callable, flags)
+	if err != OK:
+		return {"success": false, "error": "connect failed (code %d)" % err, "code": "CONNECT_FAILED"}
+	EditorInterface.mark_scene_as_unsaved()
+	return {"success": true, "signal": sig, "target": String(params.get("target", "")), "method": method}
+
+
+func _disconnect_signal(params: Dictionary) -> Dictionary:
+	var node := _find(String(params.get("path", "")))
+	var target := _find(String(params.get("target", "")))
+	if node == null or target == null:
+		return {"success": false, "error": "node not found", "code": "NODE_NOT_FOUND"}
+	var sig := String(params.get("signal", ""))
+	var callable := Callable(target, String(params.get("method", "")))
+	if not node.is_connected(sig, callable):
+		return {"success": false, "error": "not connected", "code": "NOT_CONNECTED"}
+	node.disconnect(sig, callable)
+	EditorInterface.mark_scene_as_unsaved()
+	return {"success": true}
+
+
+func _unique_child_name(parent: Node, base: String) -> String:
+	var name := base.strip_edges()
+	for c in [".", "/", ":", "@", "%"]:
+		name = name.replace(c, "_")
+	if name.is_empty():
+		name = "Node"
+	if not parent.has_node(name):
+		return name
+	var i := 2
+	while parent.has_node("%s%d" % [name, i]):
+		i += 1
+	return "%s%d" % [name, i]
+
+
+func _set_owner_recursive(node: Node, owner: Node) -> void:
+	node.owner = owner
+	for child in node.get_children():
+		_set_owner_recursive(child, owner)
 
 
 # ---- value codec: JSON <-> Godot variants -------------------------------

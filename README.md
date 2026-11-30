@@ -2,7 +2,7 @@
 
 An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding agents open, inspect and edit your game project — including first-class tool suites for the **Better Terrain**, **Dialogic 2** and **Nexus Quest Weaver** addons.
 
-- **72 tools** in total: file tools that work with the editor closed, live editor tools (scenes, nodes, scripts, settings, screenshots) when it is open, and 3 on-demand addon suites.
+- **114 tools** in total: file tools that work with the editor closed, live editor tools (scenes, nodes, scripts, settings, screenshots) when it is open, and 3 on-demand addon suites.
 - **Small always-on surface**: only meta + file + core editor tools are visible at startup; suite tools are activated in one call when needed, so the tool list stays readable.
 - **Extensible in GDScript**: drop one `.gd` file in your project and its tools appear in the server — no Go code, no rebuild.
 - **Safe by default**: the addon listens on loopback with per-instance token auth; file operations are sandboxed to the project directory and `.git`/`.godot`/`project.godot` are protected.
@@ -18,7 +18,7 @@ An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding ag
                                                  ┌─────────────────────────┐
                                                  │  Godot editor addon      │
                                                  │  addons/godot_mcp_ext…  │
-                                                 │  • 27 built-in commands │
+                                                 │  • 49 built-in commands │
                                                  │  • GDScript extensions  │
                                                  │    (terrain / dialogic / │
                                                  │     quest suites…)      │
@@ -104,7 +104,7 @@ Then in your client call `get_status` — it should report the bridge as connect
 
 ---
 
-## Tool reference — all 72 tools
+## Tool reference — all 114 tools
 
 Tools are grouped by layer. **Meta and file tools never need the editor.** **Editor tools** appear automatically while the editor is connected. **Suite tools** live in on-demand groups that must be activated first. Names use `_` on the wire (e.g. the addon registers `node.create`, your client sees `node_create`).
 
@@ -130,9 +130,9 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `detect_addons()` | Report which companion addons are installed and which groups they unlock. |
 | `get_godot_version()` | Version of the Godot binary this server will use. |
 
-### Editor tools (27) — visible while the editor is connected
+### Editor tools (49) — visible while the editor is connected
 
-**Scenes (6)**
+**Scenes (10)**
 
 | Tool | Description |
 | --- | --- |
@@ -142,8 +142,12 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `scene_create(path, root_type?, root_name?)` | Create a new scene with a root node (default `Node2D` named `Root`). |
 | `scene_run(path?)` | Play the current (or given) scene in the editor. |
 | `scene_stop()` | Stop the running game. |
+| `scene_list(dir?)` | List all scenes in the project, which is the main scene and which are open. |
+| `scene_instantiate(scene_path, parent?, name?)` | Instantiate a PackedScene into the currently open scene. |
+| `scene_set_main_scene(path)` | Set the project main scene. |
+| `scene_get_changes()` | Report open scenes, unsaved changes and the playing state. |
 
-**Nodes (7)**
+**Nodes (14)**
 
 | Tool | Description |
 | --- | --- |
@@ -154,6 +158,13 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `node_list_properties(path)` | List property names (and values where serializable). |
 | `node_call_method(path, method, args?)` | Call a method on a node with JSON arguments. |
 | `node_set_script(path, script_path)` | Attach a script to a node. |
+| `node_duplicate(path, new_name?, parent?)` | Duplicate a node (children, scripts and signals included). |
+| `node_rename(path, new_name)` | Rename a node (sanitized, sibling collisions get a suffix). |
+| `node_reparent(path, new_parent, keep_global_transform?)` | Move a node to a new parent, keeping its global transform. |
+| `node_move_child(path, index)` | Reorder a node among its siblings. |
+| `node_list_signals(path)` | List a node's signals and their connections inside the scene. |
+| `node_connect_signal(path, signal, target, method, deferred?)` | Connect a signal to a method of another node (saved with the scene). |
+| `node_disconnect_signal(path, signal, target, method)` | Disconnect a signal connection. |
 
 **Scripts (5)**
 
@@ -165,7 +176,7 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `script_list(dir?)` | List GDScript files under a directory. |
 | `script_run_snippet(code)` | Evaluate a short GDScript expression in the editor context (an `EditorInterface` binding is in scope). |
 
-**Editor (9)**
+**Editor (15)**
 
 | Tool | Description |
 | --- | --- |
@@ -178,20 +189,39 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `editor_remove_autoload(name)` | Remove an autoload singleton. Destructive. |
 | `editor_screenshot(output_path?)` | Capture the editor viewport as PNG (base64, optionally saved to `res://`). |
 | `editor_get_class_info(class_name)` | ClassDB introspection: methods, properties, signals, inheritance. |
+| `editor_undo()` | Undo the last action tracked by the editor undo history. |
+| `editor_redo()` | Redo the last undone action. |
+| `editor_save_all()` | Save all currently open scenes. |
+| `editor_get_selection()` | Get the currently selected nodes in the editor. |
+| `editor_set_selection(nodes)` | Select nodes in the editor (replaces the selection). |
+| `editor_reload_scene()` | Reload the open scene from disk, discarding unsaved changes. |
 
-### Suite tools (33) — on-demand groups
+**Project (5)**
+
+| Tool | Description |
+| --- | --- |
+| `project_get_input_map()` | List the project input map: actions, deadzones and bound events. |
+| `project_add_input_action(action, event)` | Add an input action (key/mouse/joypad) and save `project.godot` in native format. |
+| `project_remove_input_action(action)` | Remove an input action. Destructive. |
+| `project_read_export_presets()` | Read `export_presets.cfg`: preset names, platforms and options. |
+| `project_find_missing_resources(dir?)` | Scan `.tscn`/`.tres`/`.gd` for `res://` references that point to missing files. |
+
+### Suite tools (53) — on-demand groups
 
 Only the tools above are visible at startup. Suite tools live in groups that the model (or you) activates with `discover_tools` when needed — this keeps the tool list small and relevant:
 
 ```
 > discover_tools {"request": ["dialogic"]}      (editor not running in this example)
-Groups: 3
+Groups: 6
+- animation (8 tools) [inactive] — keywords: animation, anim, keyframe, track, tween
+- audio (6 tools) [inactive] — keywords: audio, bus, sound, volume, effect, mixer
 - better_terrain (11 tools) [inactive] — keywords: terrain, tilemap, autotile, tiles
 - dialogic (11 tools) [active] — keywords: dialogue, dialog, conversation, vn...
 - quest_weaver (11 tools) [inactive] — keywords: quest, objective, mission, task, rpg
+- resources (6 tools) [inactive] — keywords: resource, material, theme, tres, curve, gradient
 
 Activated: dialogic
-Visible tools now: 23 (12 base + 11 dialogic; with the editor connected, 50)
+Visible tools now: 23 (12 base + 11 dialogic; with the editor connected, 72)
 ```
 
 Activation emits `tools/list_changed`, so supporting clients update their tool list live. `{"request": [], "reset": true}` deactivates everything. `detect_addons` tells the model which suites are actually installed in the project.
@@ -243,6 +273,41 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `quest_set_rewards(path, rewards)` | Set the quest's rewards array (list of `{label, amount}` or free-form dictionaries). |
 | `quest_save(path)` | Save a blueprint after edits (also rescans so the editor graph updates). |
 | `quest_get_state()` | Live quest state while the game runs with a QuestController: available/active/completed/failed. |
+
+**`animation` group (8)** — engine-native, no addon required
+
+| Tool | Description |
+| --- | --- |
+| `animation_list(player_path)` | List animations, libraries, autoplay and current of an AnimationPlayer in the open scene. |
+| `animation_read(player_path, animation)` | Read one animation: length, loop mode, step and every track with its keys and values. |
+| `animation_create(player_path, animation, library?, length?, loop?)` | Create an empty animation in a library (default library when omitted). |
+| `animation_add_track(player_path, animation, track_type, node_path, property?)` | Add a track: value, position_3d, rotation_3d, scale_3d, blend_shape, method, bezier, audio or animation. |
+| `animation_set_keyframe(player_path, animation, track_index, time, value?/method?)` | Insert a keyframe (value tracks take `value`, method tracks take `method` + `args`). |
+| `animation_remove_track(player_path, animation, track_index)` | Remove a track and its keys. Destructive. |
+| `animation_set_param(player_path, animation, length?, loop_mode?, step?)` | Update animation settings (loop_mode: 0=none, 1=linear, 2=pingpong). |
+| `animation_remove(player_path, animation)` | Remove an animation from its library. Destructive. |
+
+**`audio` group (6)** — engine-native, no addon required
+
+| Tool | Description |
+| --- | --- |
+| `audio_get_buses()` | List audio buses with volume, solo/mute/bypass flags, sends and effects. |
+| `audio_add_bus(name?, at?, send?)` | Add an audio bus (optionally at a given index). |
+| `audio_set_bus(bus, name?, volume_db?, solo?, mute?, bypass_fx?, send?)` | Update a bus (by name or index). |
+| `audio_add_effect(bus, effect)` | Add an audio effect by class name (e.g. `AudioEffectReverb`, `AudioEffectDelay`). |
+| `audio_remove_effect(bus, effect_index)` | Remove an effect from a bus. Destructive. |
+| `audio_save_layout(path?)` | Persist the current bus layout to `default_bus_layout.tres`. |
+
+**`resources` group (6)** — engine-native, no addon required
+
+| Tool | Description |
+| --- | --- |
+| `resources_list(dir?, limit?)` | List resource files (.tres/.res) with their resource class. |
+| `resources_read(path)` | Read a resource: class, script and every storage-serializable property. |
+| `resources_write(path, properties)` | Set properties on a resource and save it (string values parsed with `str_to_var`). |
+| `resources_create(path, class_name)` | Create a new resource file from a class name (materials, themes, curves, gradients, shapes…). |
+| `resources_set_material_param(path, param, value)` | Set a shader/base material parameter and save. |
+| `resources_read_theme(path)` | Read a Theme: types with their colors, fonts, sizes, icons and styles. |
 
 ---
 
@@ -313,6 +378,8 @@ go build ./... && go test ./...
 ```
 
 The test suite includes a protocol-level simulator that exercises the bridge: group activation, catalog visibility, tool search and call routing. The addon was smoke-tested against Godot **4.7.2-stable** headless: plugin load with zero script errors, full tool catalog and round-tripped tool calls.
+
+`cmd/e2e-client` is a tiny WebSocket client for the editor bridge — useful when debugging the addon directly (it reads the machine registry, authenticates, sends one JSON-RPC call and prints the result).
 
 ## License
 

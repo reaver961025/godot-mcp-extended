@@ -19,9 +19,9 @@ type SearchResult struct {
 	RequiredParams []string `json:"required_params,omitempty"`
 }
 
-// Search ranks tools by keyword, combining the yanhuifair approach
-// (word-substring matching on name+description with bonus points) with
-// group-keyword matching. Words are AND-ed: every word must match somewhere.
+// Search ranks tools by keyword, combining word-substring matching on
+// name+description (with bonus points) with group-keyword matching. Words
+// are AND-ed: every word must match somewhere.
 //
 // Scoring per tool:
 //

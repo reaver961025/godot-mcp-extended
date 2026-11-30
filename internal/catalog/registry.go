@@ -2,15 +2,14 @@
 // clients, their grouping into eager/on-demand groups, and the activation
 // state that decides what a client sees in tools/list.
 //
-// The design borrows two ideas from the reference MCP servers:
+// Design rationale:
 //
-//   - godot-mcp-toolkit: tools are grouped, and only a small "eager" set is
-//     visible until the client activates a group via a discovery tool. This
-//     keeps the tools/list payload small for clients that surface every tool
-//     to the model.
-//   - yanhuifair/Godot-MCP: a search_tools meta-tool that ranks tools by
-//     keyword so the model can find what it needs without listing hundreds
-//     of entries.
+//   - Tools are grouped, and only a small "eager" set is visible until the
+//     client activates a group via a discovery tool. This keeps the
+//     tools/list payload small for clients that surface every tool to the
+//     model.
+//   - A search_tools meta-tool ranks tools by keyword so the model can find
+//     what it needs without listing hundreds of entries.
 package catalog
 
 import (

@@ -30,7 +30,7 @@ import (
 	"github.com/reaver961025/godot-mcp-extended/internal/transport"
 )
 
-var version = "1.0.0"
+var version = "1.1.0"
 
 const instructions = `Godot 4.7+ game development server.
 - Use search_tools to find tools by keyword; tools are grouped and on-demand groups must be activated with discover_tools before their tools appear.

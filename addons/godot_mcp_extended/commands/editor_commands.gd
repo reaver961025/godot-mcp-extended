@@ -68,6 +68,106 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 				"properties": {"class_name": {"type": "string"}},
 				"required": ["class_name"],
 			}))
+	registry.add("editor.undo", _undo,
+		MCPToolOptions.new() \
+			.with_description("Undo the last action tracked by the editor undo history (editor UI actions; direct MCP scene edits bypass it)."))
+	registry.add("editor.redo", _redo,
+		MCPToolOptions.new() \
+			.with_description("Redo the last undone editor action."))
+	registry.add("editor.save_all", _save_all,
+		MCPToolOptions.new() \
+			.with_description("Save all currently open scenes.") \
+			.mark_idempotent())
+	registry.add("editor.get_selection", _get_selection,
+		MCPToolOptions.new() \
+			.with_description("Get the currently selected nodes in the editor.") \
+			.mark_read_only())
+	registry.add("editor.set_selection", _set_selection,
+		MCPToolOptions.new() \
+			.with_description("Select nodes in the editor (replaces the current selection).") \
+			.with_schema({
+				"type": "object",
+				"properties": {
+					"nodes": {
+						"type": "array",
+						"items": {"type": "string"},
+						"description": "NodePaths from the scene root of the nodes to select",
+					},
+				},
+				"required": ["nodes"],
+			}))
+	registry.add("editor.reload_scene", _reload_scene,
+		MCPToolOptions.new() \
+			.with_description("Reload the currently open scene from disk, discarding unsaved changes.") \
+			.mark_destructive())
+
+
+func _undo(_params: Dictionary) -> Dictionary:
+	var manager := EditorInterface.get_editor_undo_redo()
+	var root := EditorInterface.get_edited_scene_root()
+	var history_id := manager.get_object_history_id(root) if root != null else 0
+	var ur := manager.get_history_undo_redo(history_id)
+	if not ur.has_undo():
+		return {"success": false, "error": "nothing to undo", "code": "NOTHING_TO_UNDO"}
+	ur.undo()
+	return {"success": true, "can_undo": ur.has_undo(), "can_redo": ur.has_redo()}
+
+
+func _redo(_params: Dictionary) -> Dictionary:
+	var manager := EditorInterface.get_editor_undo_redo()
+	var root := EditorInterface.get_edited_scene_root()
+	var history_id := manager.get_object_history_id(root) if root != null else 0
+	var ur := manager.get_history_undo_redo(history_id)
+	if not ur.has_redo():
+		return {"success": false, "error": "nothing to redo", "code": "NOTHING_TO_REDO"}
+	ur.redo()
+	return {"success": true, "can_undo": ur.has_undo(), "can_redo": ur.has_redo()}
+
+
+func _save_all(_params: Dictionary) -> Dictionary:
+	var open := EditorInterface.get_open_scenes()
+	EditorInterface.save_all_scenes()
+	return {"success": true, "saved": open}
+
+
+func _get_selection(_params: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if root == null:
+		return {"success": false, "error": "no open scene", "code": "NO_SCENE"}
+	var paths := []
+	for node in EditorInterface.get_selection().get_selected_nodes():
+		paths.append(String(node.get_path()))
+	return {"success": true, "selected": paths}
+
+
+func _set_selection(params: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if root == null:
+		return {"success": false, "error": "no open scene", "code": "NO_SCENE"}
+	var wanted := params.get("nodes", [])
+	if wanted is String:
+		wanted = [wanted]
+	if wanted is not Array:
+		return {"success": false, "error": "nodes must be an array of NodePaths", "code": "INVALID_PARAMS"}
+	var selection := EditorInterface.get_selection()
+	selection.clear()
+	var selected := []
+	for path in wanted:
+		var node := root.get_node_or_null(NodePath(String(path)))
+		if node == null:
+			return {"success": false, "error": "node not found: %s" % path, "code": "NODE_NOT_FOUND"}
+		selection.add_node(node)
+		selected.append(String(node.get_path()))
+	return {"success": true, "selected": selected}
+
+
+func _reload_scene(_params: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if root == null or root.scene_file_path.is_empty():
+		return {"success": false, "error": "no open scene", "code": "NO_SCENE"}
+	var path := root.scene_file_path  # the root is freed by the reload
+	EditorInterface.reload_scene_from_path(path)
+	return {"success": true, "reloaded": path}
 
 
 func _get_info(_params: Dictionary) -> Dictionary:

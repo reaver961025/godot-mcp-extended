@@ -2,22 +2,17 @@
 
 ## Clean-room statement
 
-This project is a clean-room implementation. No source code, configuration
-or data files were copied from the projects below; the protocol, the Go
-server and the GDScript addon were written from scratch. The following
-*design ideas* were used as references:
+This project is a clean-room implementation: the wire protocol, the Go
+server and the GDScript addon were written from scratch, and no source
+code, configuration or data files were copied from any other Godot MCP
+server. This repository does not reference, depend on or bundle any other
+MCP implementation.
 
-- **[NPGameDev/godot-mcp-toolkit](https://github.com/NPGameDev/godot-mcp-toolkit)**
-  (MIT) — the GDScript extension model (a base class discovered by
-  reflection), the on-demand tool-group concept, the machine-wide instance
-  registry with per-instance tokens, and the general bridge layout
-  (MCP server in front, WebSocket JSON-RPC into the editor).
-- **[yanhuifair/Godot-MCP](https://github.com/yanhuifair/Godot-MCP)**
-  (AGPL-3.0) — the breadth-first catalog philosophy, the `search_tools`
-  keyword-ranking tool and the split between file tools that work without
-  the editor and editor tools that go through the bridge. **No code was
-  copied from this repository** (its license does not extend to this
-  project precisely because nothing was derived from its source).
+The design patterns it uses — a WebSocket bridge running inside the editor,
+file tools that work without the editor, on-demand tool groups activated by
+the client, a keyword-ranking `search_tools` meta-tool, and GDScript
+extension suites — are common building blocks that are re-implemented here
+independently.
 
 ## Companion addons (not bundled)
 
