@@ -7,6 +7,8 @@
 //  3. Editor tools forwarded over WebSocket to the godot_mcp_extended
 //     addon running inside the Godot editor, including the GDScript
 //     extension suites (Better Terrain, Dialogic, Quest Weaver).
+//  4. Runtime tools that control the RUNNING game through a WebSocket hub
+//     the game's autoload agent dials into.
 //
 // Transports: stdio (default) and streamable HTTP (--transport http|all).
 package main
@@ -25,18 +27,33 @@ import (
 	"github.com/reaver961025/godot-mcp-extended/internal/bridge"
 	"github.com/reaver961025/godot-mcp-extended/internal/catalog"
 	"github.com/reaver961025/godot-mcp-extended/internal/godotenv"
+	"github.com/reaver961025/godot-mcp-extended/internal/runtimehub"
 	"github.com/reaver961025/godot-mcp-extended/internal/server"
 	"github.com/reaver961025/godot-mcp-extended/internal/tools"
 	"github.com/reaver961025/godot-mcp-extended/internal/transport"
 )
 
-var version = "1.1.0"
+// combinedStatus merges the bridge and runtime hub status into get_status.
+type combinedStatus []tools.StatusProvider
+
+func (c combinedStatus) Status() map[string]any {
+	out := map[string]any{}
+	for _, s := range c {
+		for k, v := range s.Status() {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+var version = "1.2.0"
 
 const instructions = `Godot 4.7+ game development server.
 - Use search_tools to find tools by keyword; tools are grouped and on-demand groups must be activated with discover_tools before their tools appear.
 - File tools (list_project_files, read_file, write_file, search_in_project...) work without the editor.
 - Editor tools (scene_*, node_*, script_*, terrain_*, dialogic_*, quest_*) require the Godot editor running with the godot_mcp_extended addon enabled; call refresh_tools after starting it.
-- Addon suites unlock automatically: detect_addons reports which are installed (better_terrain, dialogic, quest_weaver).`
+- Addon suites unlock automatically: detect_addons reports which are installed (better_terrain, dialogic, quest_weaver).
+- Runtime tools (runtime_*) control the running game: runtime_install once, then start the game and activate the "runtime" group with discover_tools.`
 
 func main() {
 	var (
@@ -86,13 +103,18 @@ func main() {
 
 	handler := server.NewHandler(reg, "godot-mcp-extended", version, instructions)
 
+	// Runtime hub: running games dial in through the autoload agent.
+	rh := runtimehub.New()
+	rh.Start()
+
 	// Bridge hub: editor tools. The list-changed callback starts as a
 	// no-op: EnsureCatalog runs before any transport binds the real one,
 	// and a nil callback would panic inside Refresh.
 	var onListChanged func() = func() {}
 	hub := bridge.NewHub(reg, rootAbs, func() { onListChanged() })
 	tools.SetRefreshHook(hub.Refresh)
-	tools.RegisterMetaTools(reg, hub, func() { onListChanged() })
+	tools.RegisterMetaTools(reg, combinedStatus{hub, rh}, func() { onListChanged() })
+	tools.RegisterRuntimeTools(reg, rh, rootAbs, hub)
 
 	// Best-effort initial catalog load (editor may not be running yet).
 	hub.EnsureCatalog()

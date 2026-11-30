@@ -2,7 +2,7 @@
 
 An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding agents open, inspect and edit your game project — including first-class tool suites for the **Better Terrain**, **Dialogic 2** and **Nexus Quest Weaver** addons.
 
-- **114 tools** in total: file tools that work with the editor closed, live editor tools (scenes, nodes, scripts, settings, screenshots) when it is open, and 3 on-demand addon suites.
+- **130 tools** in total: file tools that work with the editor closed, live editor tools (scenes, nodes, scripts, settings, signals, animations) when it is open, on-demand addon suites, and runtime tools that control the RUNNING game.
 - **Small always-on surface**: only meta + file + core editor tools are visible at startup; suite tools are activated in one call when needed, so the tool list stays readable.
 - **Extensible in GDScript**: drop one `.gd` file in your project and its tools appear in the server — no Go code, no rebuild.
 - **Safe by default**: the addon listens on loopback with per-instance token auth; file operations are sandboxed to the project directory and `.git`/`.godot`/`project.godot` are protected.
@@ -18,11 +18,16 @@ An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding ag
                                                  ┌─────────────────────────┐
                                                  │  Godot editor addon      │
                                                  │  addons/godot_mcp_ext…  │
-                                                 │  • 49 built-in commands │
+                                                 │  • 51 built-in commands │
                                                  │  • GDScript extensions  │
                                                  │    (terrain / dialogic / │
                                                  │     quest suites…)      │
                                                  └─────────────────────────┘
+
+    ┌──────────────────────┐   WebSocket (runtime hub, band 6670-6689)   ┌──────────────────┐
+    │  Go MCP server       │ ◄──────────────────────────────────────────  │  RUNNING GAME    │
+    │  (runtime tools)     │        autoload agent dials in               │  GodotMCPRuntime │
+    └──────────────────────┘                                              └──────────────────┘
 ```
 
 The **Go server** speaks MCP to your AI client and JSON-RPC 2.0 over WebSocket to the editor. The **addon** runs inside the editor, executes tools on the main thread (they touch `EditorInterface`) and publishes its address + token to a machine-wide registry that the server picks up automatically. Socket I/O lives on a dedicated thread in the addon, so the bridge stays responsive even in headless/low-processor mode.
@@ -104,7 +109,7 @@ Then in your client call `get_status` — it should report the bridge as connect
 
 ---
 
-## Tool reference — all 114 tools
+## Tool reference — all 130 tools
 
 Tools are grouped by layer. **Meta and file tools never need the editor.** **Editor tools** appear automatically while the editor is connected. **Suite tools** live in on-demand groups that must be activated first. Names use `_` on the wire (e.g. the addon registers `node.create`, your client sees `node_create`).
 
@@ -130,7 +135,7 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `detect_addons()` | Report which companion addons are installed and which groups they unlock. |
 | `get_godot_version()` | Version of the Godot binary this server will use. |
 
-### Editor tools (49) — visible while the editor is connected
+### Editor tools (51) — visible while the editor is connected
 
 **Scenes (10)**
 
@@ -206,22 +211,30 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `project_read_export_presets()` | Read `export_presets.cfg`: preset names, platforms and options. |
 | `project_find_missing_resources(dir?)` | Scan `.tscn`/`.tres`/`.gd` for `res://` references that point to missing files. |
 
+**Runtime agent (2)**
+
+| Tool | Description |
+| --- | --- |
+| `runtime_agent_install()` | Add the `GodotMCPRuntime` autoload (the agent ships inside the addon). One-time bootstrap. |
+| `runtime_agent_uninstall()` | Remove the autoload. Destructive. |
+
 ### Suite tools (53) — on-demand groups
 
 Only the tools above are visible at startup. Suite tools live in groups that the model (or you) activates with `discover_tools` when needed — this keeps the tool list small and relevant:
 
 ```
 > discover_tools {"request": ["dialogic"]}      (editor not running in this example)
-Groups: 6
+Groups: 7
 - animation (8 tools) [inactive] — keywords: animation, anim, keyframe, track, tween
 - audio (6 tools) [inactive] — keywords: audio, bus, sound, volume, effect, mixer
 - better_terrain (11 tools) [inactive] — keywords: terrain, tilemap, autotile, tiles
 - dialogic (11 tools) [active] — keywords: dialogue, dialog, conversation, vn...
 - quest_weaver (11 tools) [inactive] — keywords: quest, objective, mission, task, rpg
 - resources (6 tools) [inactive] — keywords: resource, material, theme, tres, curve, gradient
+- runtime (14 tools) [inactive] — keywords: runtime, game, playing, input, pause, screenshot, debug
 
 Activated: dialogic
-Visible tools now: 23 (12 base + 11 dialogic; with the editor connected, 72)
+Visible tools now: 23 (12 base + 11 dialogic; with the editor connected, 74)
 ```
 
 Activation emits `tools/list_changed`, so supporting clients update their tool list live. `{"request": [], "reset": true}` deactivates everything. `detect_addons` tells the model which suites are actually installed in the project.
@@ -308,6 +321,27 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `resources_create(path, class_name)` | Create a new resource file from a class name (materials, themes, curves, gradients, shapes…). |
 | `resources_set_material_param(path, param, value)` | Set a shader/base material parameter and save. |
 | `resources_read_theme(path)` | Read a Theme: types with their colors, fonts, sizes, icons and styles. |
+
+### Runtime tools (14) — on-demand group "runtime"
+
+Control the **running game** through a WebSocket hub the game dials into (band 6670-6689, pin with `GODOT_MCP_RUNTIME_PORT`). The game connects via the `GodotMCPRuntime` autoload agent (`runtime_agent_install`, one time per project); it authenticates with the same machine registry tokens as the editor and idles harmlessly when the MCP server is off. The agent never runs inside the editor and keeps serving while the game is frozen, so freeze/step work. Once the game is up, no editor is needed — the channel is game ⇄ server directly.
+
+| Tool | Description |
+| --- | --- |
+| `runtime_ping()` | Live game status: godot version, pid, current scene, paused state, FPS. |
+| `runtime_get_tree(from?, max_depth?, max_nodes?)` | Serialize the live scene tree of the running game. |
+| `runtime_get_node(path, properties?)` | Read properties of a live node (all simple-typed ones by default). |
+| `runtime_set_node(path, property, value)` | Set a property live (Vector/color as `{"x":..}` / `{"r":..}` dicts). |
+| `runtime_call_method(path, method, args?)` | Call a method on a live node and return its result. |
+| `runtime_emit_signal(path, signal, args?)` | Emit a signal on a live node. |
+| `runtime_input(event)` | Inject input: key, mouse button/motion, or named action (press/release). |
+| `runtime_freeze()` / `runtime_unfreeze()` | Pause / resume the game (`SceneTree.paused`). |
+| `runtime_step()` | Advance a frozen game exactly one frame and re-freeze. |
+| `runtime_screenshot(output_path?)` | Capture the game viewport as PNG (base64; fails with a clear error in headless runs). |
+| `runtime_eval(code)` | Run a GDScript snippet inside the game (body of `_run()` on a temp node under the current scene; `return` a result). |
+| `runtime_install()` / `runtime_uninstall()` | Bootstrap: add/remove the autoload via the editor bridge. |
+
+Notes: `runtime_eval` compiles at runtime, so it needs debug builds (editor runs); the agent prints one `[godot-mcp-runtime]` line when it attaches. Every `runtime_*` call fails with a descriptive error when no game is attached or the token no longer matches.
 
 ---
 

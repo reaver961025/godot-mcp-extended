@@ -252,6 +252,7 @@ func _register_builtin_commands() -> void:
 		"res://addons/godot_mcp_extended/commands/script_commands.gd",
 		"res://addons/godot_mcp_extended/commands/editor_commands.gd",
 		"res://addons/godot_mcp_extended/commands/project_commands.gd",
+		"res://addons/godot_mcp_extended/commands/runtime_commands.gd",
 	]:
 		var cmd = load(script_path).new()
 		cmd.register(_registry, self)

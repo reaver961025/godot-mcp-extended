@@ -58,7 +58,7 @@ type Bridge struct {
 	addr string
 
 	// pending maps request id -> waiting caller.
-	pending map[int64]chan *wireResponse
+	pending map[int64]chan *WireResponse
 	nextID  int64
 
 	// readerDone is closed when the read loop exits.
@@ -67,15 +67,15 @@ type Bridge struct {
 }
 
 // wireResponse is the raw JSON-RPC response frame from the addon.
-type wireResponse struct {
+type WireResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id"`
 	Result  json.RawMessage `json:"result"`
-	Error   *wireError      `json:"error,omitempty"`
+	Error   *WireError      `json:"error,omitempty"`
 }
 
 // wireError is a JSON-RPC error object from the addon.
-type wireError struct {
+type WireError struct {
 	Code    int             `json:"code"`
 	Message string          `json:"message"`
 	Data    json.RawMessage `json:"data,omitempty"`
@@ -90,7 +90,7 @@ func New(addr string, tokenPath string) *Bridge {
 	return &Bridge{
 		addr:      addr,
 		tokenPath: tokenPath,
-		pending:   map[int64]chan *wireResponse{},
+		pending:   map[int64]chan *WireResponse{},
 	}
 }
 
@@ -161,7 +161,7 @@ func (b *Bridge) Connect(ctx context.Context) error {
 func (b *Bridge) readLoop(conn *websocket.Conn) {
 	defer close(b.readerDone)
 	for {
-		var resp wireResponse
+		var resp WireResponse
 		err := conn.ReadJSON(&resp)
 		if err != nil {
 			b.failAllPending(err)
@@ -192,10 +192,10 @@ func (b *Bridge) failAllPending(err error) {
 	defer b.mu.Unlock()
 	for id, ch := range b.pending {
 		delete(b.pending, id)
-		resp := &wireResponse{
+		resp := &WireResponse{
 			JSONRPC: "2.0",
 			ID:      json.RawMessage(fmt.Sprintf("%d", id)),
-			Error:   &wireError{Code: -32000, Message: "editor disconnected: " + err.Error()},
+			Error:   &WireError{Code: -32000, Message: "editor disconnected: " + err.Error()},
 		}
 		select {
 		case ch <- resp:
@@ -215,7 +215,7 @@ func (b *Bridge) Call(ctx context.Context, method string, params any) (map[strin
 	}
 	b.nextID++
 	id := b.nextID
-	ch := make(chan *wireResponse, 1)
+	ch := make(chan *WireResponse, 1)
 	b.pending[id] = ch
 	b.mu.Unlock()
 
@@ -286,10 +286,10 @@ func (b *Bridge) Close() {
 func (b *Bridge) failAllPendingLocked(err error) {
 	for id, ch := range b.pending {
 		delete(b.pending, id)
-		resp := &wireResponse{
+		resp := &WireResponse{
 			JSONRPC: "2.0",
 			ID:      json.RawMessage(fmt.Sprintf("%d", id)),
-			Error:   &wireError{Code: -32000, Message: err.Error()},
+			Error:   &WireError{Code: -32000, Message: err.Error()},
 		}
 		select {
 		case ch <- resp:
