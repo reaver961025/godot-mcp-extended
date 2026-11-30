@@ -46,7 +46,7 @@ func (c combinedStatus) Status() map[string]any {
 	return out
 }
 
-var version = "1.2.0"
+var version = "1.3.0"
 
 const instructions = `Godot 4.7+ game development server.
 - Use search_tools to find tools by keyword; tools are grouped and on-demand groups must be activated with discover_tools before their tools appear.

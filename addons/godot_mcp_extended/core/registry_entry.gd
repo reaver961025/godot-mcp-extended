@@ -3,7 +3,6 @@ class_name MCPRegistryEntry
 extends RefCounted
 ## Publishes this editor instance to the machine-wide registry the Go MCP
 ## server reads: <registry_dir>/projects.json plus a per-instance token file.
-## Layout mirrors NPGameDev's godot-mcp-toolkit registry design.
 
 
 ## Resolve the registry directory (env override > OS convention).

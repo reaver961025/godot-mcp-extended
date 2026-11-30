@@ -6,8 +6,7 @@ extends RefCounted
 ## Create a script with a class_name that extends MCPExtension, override
 ## register(), and it is discovered automatically: every tool registered
 ## from there appears in the MCP catalog (under its group) without touching
-## the Go server. This mirrors the extension model of NPGameDev's
-## godot-mcp-toolkit.
+## the Go server.
 
 
 func register(_registry: MCPToolRegistry, _server: Node) -> void:

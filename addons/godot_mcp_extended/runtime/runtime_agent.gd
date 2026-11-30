@@ -138,6 +138,7 @@ func _tick_connecting(_delta: float) -> void:
 
 	_port = int(_ports()[_port_index])
 	_peer = WebSocketPeer.new()
+	_peer.set_outbound_buffer_size(16 * 1024 * 1024)  # screenshots travel here
 	var err := _peer.connect_to_url("ws://127.0.0.1:%d" % _port)
 	if err != OK:
 		_advance_port(NEXT_PORT_DELAY_SEC)

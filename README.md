@@ -1,9 +1,9 @@
 # godot-mcp-extended
 
-An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding agents open, inspect and edit your game project — including first-class tool suites for the **Better Terrain**, **Dialogic 2** and **Nexus Quest Weaver** addons.
+An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding agents open, inspect and edit your game project — including first-class **extension adapters** for the **Better Terrain**, **Dialogic 2** and **Nexus Quest Weaver** addons and 18 engine tool groups (domain data, shaders, i18n, physics, navigation, debugging, export...).
 
-- **130 tools** in total: file tools that work with the editor closed, live editor tools (scenes, nodes, scripts, settings, signals, animations) when it is open, on-demand addon suites, and runtime tools that control the RUNNING game.
-- **Small always-on surface**: only meta + file + core editor tools are visible at startup; suite tools are activated in one call when needed, so the tool list stays readable.
+- **213 tools** in total: file tools that work with the editor closed, live editor tools when it is open, 18 engine tool groups (domain data, shaders, i18n, physics, navigation, debugging, logs...), **3 extension adapters for third-party addons** (Better Terrain, Dialogic 2, Quest Weaver), and runtime tools that control the RUNNING game.
+- **Small always-on surface**: only meta + file + core editor tools are visible at startup; the on-demand groups (engine tools, extensions, runtime) are activated in one call when needed, so the tool list stays readable.
 - **Extensible in GDScript**: drop one `.gd` file in your project and its tools appear in the server — no Go code, no rebuild.
 - **Safe by default**: the addon listens on loopback with per-instance token auth; file operations are sandboxed to the project directory and `.git`/`.godot`/`project.godot` are protected.
 
@@ -19,9 +19,10 @@ An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding ag
                                                  │  Godot editor addon      │
                                                  │  addons/godot_mcp_ext…  │
                                                  │  • 51 built-in commands │
-                                                 │  • GDScript extensions  │
-                                                 │    (terrain / dialogic / │
-                                                 │     quest suites…)      │
+                                                 │  • 18 engine tool groups│
+                                                 │  • 3 extension adapters │
+                                                 │    (terrain / dialogic /│
+                                                 │     quest weaver)       │
                                                  └─────────────────────────┘
 
     ┌──────────────────────┐   WebSocket (runtime hub, band 6670-6689)   ┌──────────────────┐
@@ -109,9 +110,9 @@ Then in your client call `get_status` — it should report the bridge as connect
 
 ---
 
-## Tool reference — all 130 tools
+## Tool reference — all 213 tools
 
-Tools are grouped by layer. **Meta and file tools never need the editor.** **Editor tools** appear automatically while the editor is connected. **Suite tools** live in on-demand groups that must be activated first. Names use `_` on the wire (e.g. the addon registers `node.create`, your client sees `node_create`).
+Tools are grouped by layer. **Meta and file tools never need the editor.** **Editor tools** appear automatically while the editor is connected. **Engine, extension and runtime tools** live in on-demand groups that must be activated first. Names use `_` on the wire (e.g. the addon registers `node.create`, your client sees `node_create`).
 
 ### Meta tools (4) — always visible
 
@@ -218,74 +219,41 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `runtime_agent_install()` | Add the `GodotMCPRuntime` autoload (the agent ships inside the addon). One-time bootstrap. |
 | `runtime_agent_uninstall()` | Remove the autoload. Destructive. |
 
-### Suite tools (53) — on-demand groups
+### Engine tool groups (103) — on-demand
 
-Only the tools above are visible at startup. Suite tools live in groups that the model (or you) activates with `discover_tools` when needed — this keeps the tool list small and relevant:
+Only the tools above are visible at startup. Engine tools live in groups that the model (or you) activates with `discover_tools` when needed — this keeps the tool list small and relevant. Engine groups need no third-party addon:
 
 ```
 > discover_tools {"request": ["dialogic"]}      (editor not running in this example)
-Groups: 7
+Groups: 22
 - animation (8 tools) [inactive] — keywords: animation, anim, keyframe, track, tween
 - audio (6 tools) [inactive] — keywords: audio, bus, sound, volume, effect, mixer
 - better_terrain (11 tools) [inactive] — keywords: terrain, tilemap, autotile, tiles
+- debugger (3 tools) [inactive] — keywords: debug, debugger, performance, fps, memory, video, monitor, profiler
 - dialogic (11 tools) [active] — keywords: dialogue, dialog, conversation, vn...
+- diff (4 tools) [inactive] — keywords: diff, compare, changes, delta, version, scene, resource, text
+- domain (10 tools) [inactive] — keywords: domain, curve, gradient, path, skeleton, multimesh, probe, noise, fastnoiselite
+- engine (3 tools) [inactive] — keywords: engine, godot, version, export, templates, build, binary
+- environment (5 tools) [inactive] — keywords: environment, world, sky, fog, glow, ambient, ssao, ssr, gl_compatibility
+- import (3 tools) [inactive] — keywords: import, importer, options, texture, sidecar, reimport, flags
+- logs (4 tools) [inactive] — keywords: logs, log, output, console, print, errors, tail, user, debug
+- navigation (4 tools) [inactive] — keywords: navigation, navmesh, nav, region, polygon, agent, pathfinding
+- physics (8 tools) [inactive] — keywords: physics, joint, pin, hinge, spring, groove, friction, bounce, collision, layer, polygon
 - quest_weaver (11 tools) [inactive] — keywords: quest, objective, mission, task, rpg
 - resources (6 tools) [inactive] — keywords: resource, material, theme, tres, curve, gradient
 - runtime (14 tools) [inactive] — keywords: runtime, game, playing, input, pause, screenshot, debug
+- shader (7 tools) [inactive] — keywords: shader, gdshader, shaderinc, fragment, vertex, light, uniform, spatial, canvas_item
+- shader_graph (8 tools) [inactive] — keywords: visualshader, shader, graph, node, connect, vshader, visual
+- tilemap (5 tools) [inactive] — keywords: tilemap, tileset, tiles, layer, cells, atlas, grid
+- translation (8 tools) [inactive] — keywords: translation, locale, csv, po, i18n, gettext, localization, language
+- uid (4 tools) [inactive] — keywords: uid, unique, id, resource, uid_file, sidecar, missing
+- utility (7 tools) [inactive] — keywords: utility, texture, atlas, stylebox, signals, gdextension, csproj, csharp
 
 Activated: dialogic
 Visible tools now: 23 (12 base + 11 dialogic; with the editor connected, 74)
 ```
 
-Activation emits `tools/list_changed`, so supporting clients update their tool list live. `{"request": [], "reset": true}` deactivates everything. `detect_addons` tells the model which suites are actually installed in the project.
-
-**`better_terrain` group (11)** — requires the Better Terrain addon
-
-| Tool | Description |
-| --- | --- |
-| `terrain_list(tileset_path)` | List terrains defined in a TileSet (index, name, color, type). |
-| `terrain_add(tileset_path, name, color, type?, categories?)` | Add a terrain (type: match_tiles=0, match_vertices=1, category=2, decoration=3). |
-| `terrain_get(tileset_path, index)` | Get one terrain definition by index. |
-| `terrain_set(tileset_path, index, name?, color?, type?)` | Update a terrain's name/color/type. |
-| `terrain_remove(tileset_path, index)` | Remove a terrain by index. Destructive. |
-| `terrain_set_tile_type(tileset_path, source_id, x, y, terrain_index, alt_id?)` | Assign a tile (source + coords + alt) to a terrain type. |
-| `terrain_get_cell(node_path, x, y)` | Read the terrain type painted at a cell of a TileMapLayer in the open scene. |
-| `terrain_paint_cells(node_path, cells, type, update?)` | Paint terrain on `[[x,y],…]` cells and run the autotile solver; type `-1` erases. Batch with `update=false` then call `terrain_update`. |
-| `terrain_update(node_path?, cells?)` | Run the solver on given cells (or the whole used area when omitted). |
-| `terrain_fill(node_path, x, y, type, max_cells?)` | Flood-fill terrain from a cell. |
-| `terrain_save_tileset(tileset_path)` | Save a TileSet resource to disk after terrain edits. |
-
-**`dialogic` group (11)** — requires the Dialogic 2 addon
-
-| Tool | Description |
-| --- | --- |
-| `dialogic_list_timelines(dir?)` | List Dialogic timelines (`.dtl` files). |
-| `dialogic_read_timeline(path)` | Read a timeline's text with line numbers. |
-| `dialogic_write_timeline(path, content)` | Write a timeline (`.dtl`): one event per line, choices indented with tabs. |
-| `dialogic_list_characters(dir?)` | List Dialogic characters (`.dch` files). |
-| `dialogic_read_character(path)` | Read a character: display name, color, portraits, description. |
-| `dialogic_create_character(path, display_name, color?, portrait_image?)` | Create a character (`.dch`). |
-| `dialogic_get_variables()` | Read the Dialogic variables dictionary from project settings. |
-| `dialogic_set_variable(name, value)` | Set a default Dialogic variable (a dotted path creates nested dictionaries). |
-| `dialogic_list_styles()` | List Dialogic styles (`.tres` with a `dialogic_style` script). |
-| `dialogic_list_glossary()` | List glossary files and their entries. |
-| `dialogic_add_glossary_entry(path, key, name, text)` | Add an entry to a glossary (`.tres`). |
-
-**`quest_weaver` group (11)** — requires the Nexus Quest Weaver addon
-
-| Tool | Description |
-| --- | --- |
-| `quest_list(dir?)` | List quest blueprints (`.quest` files) with ids and titles. |
-| `quest_read(path)` | Read a blueprint: context node (id, title, description, rewards, type), graph nodes and connections. |
-| `quest_create(path, quest_id, title, description?, main?)` | Create a blueprint with a context node (MAIN or SIDE) and a Start node. |
-| `quest_set_info(path, title?, description?, quest_id?)` | Update a quest's id, title or description. |
-| `quest_add_task(path, task_id, description?, objectives?)` | Add a Task node with objectives (triggers: MANUAL=0, ITEM_COLLECT=1, LOCATION_ENTER=2, INTERACT=3, KILL=4). |
-| `quest_add_node(path, node_type, node_id, properties?)` | Add a flow node: branch, random, parallel, synchronize, event_listener, set_variable, jump, anchor, comment. |
-| `quest_connect(path, from, to, from_port?, to_port?)` | Connect two nodes (output port → input port). |
-| `quest_remove_node(path, node_id)` | Remove a node and its connections. Destructive. |
-| `quest_set_rewards(path, rewards)` | Set the quest's rewards array (list of `{label, amount}` or free-form dictionaries). |
-| `quest_save(path)` | Save a blueprint after edits (also rescans so the editor graph updates). |
-| `quest_get_state()` | Live quest state while the game runs with a QuestController: available/active/completed/failed. |
+Activation emits `tools/list_changed`, so supporting clients update their tool list live. `{"request": [], "reset": true}` deactivates everything. `detect_addons` tells the model which third-party addons (extensions) are actually installed in the project.
 
 **`animation` group (8)** — engine-native, no addon required
 
@@ -322,6 +290,164 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `resources_set_material_param(path, param, value)` | Set a shader/base material parameter and save. |
 | `resources_read_theme(path)` | Read a Theme: types with their colors, fonts, sizes, icons and styles. |
 
+**`domain` group (10)** — curves, gradients, paths, skeletons, multimesh, probes, noise
+
+| Tool | Description |
+| --- | --- |
+| `domain_curve_read(path)` | Read a Curve/Curve2D/Curve3D resource: points and ranges. |
+| `domain_curve_create(path, points, min_value?, max_value?)` | Create a Curve resource (.tres) from control points. |
+| `domain_gradient_read(path)` | Read a Gradient resource: offsets and colors. |
+| `domain_gradient_create(path, stops)` | Create a Gradient resource from color stops. |
+| `domain_path_list(scene?)` | List every Path2D/Path3D node across project scenes. |
+| `domain_path_read(scene, node)` | Read the curve of a Path2D/Path3D node in a scene. |
+| `domain_skeleton_read(scene, node)` | Read a Skeleton3D: bones with parents and rest transforms. |
+| `domain_multimesh_read(scene, node)` | Read a MultiMeshInstance3D: count, format, mesh. |
+| `domain_probe_read(scene, node)` | Read a ReflectionProbe/LightmapProbe's properties. |
+| `domain_noise_create(path, seed?, noise_type?, frequency?)` | Create a FastNoiseLite resource. |
+
+**`environment` group (5)** — Environment resources and scene worlds
+
+| Tool | Description |
+| --- | --- |
+| `environment_list(dir?, limit?)` | List Environment resources and scenes with a World3D. |
+| `environment_read(path)` | Read an Environment resource: every storage property. |
+| `environment_create(path, preset?)` | Create an Environment (.tres) from a preset. |
+| `environment_set_param(path, property, value)` | Set one property on an Environment and save. |
+| `environment_read_scene_world(scene)` | Read the environment of a scene's World3D. |
+
+**`shader` group (7)** — .gdshader files
+
+| Tool | Description |
+| --- | --- |
+| `shader_list(dir?)` | List .gdshader/.gdshaderinc files with their shader_type. |
+| `shader_read(path)` | Read a shader file's code. |
+| `shader_write(path, code)` | Write a shader file's code. |
+| `shader_create(path, template?, code?)` | Create a shader from a template (canvas_item, spatial, particles, sky, fog). |
+| `shader_include_create(path, code?)` | Create a .gdshaderinc include file. |
+| `shader_validate(path? | code?)` | Structural validation: shader_type, functions, braces, uniforms. |
+| `shader_params(path)` | Extract uniforms (type, hint, default) and render modes. |
+
+**`shader_graph` group (8)** — VisualShader graphs
+
+| Tool | Description |
+| --- | --- |
+| `vshader_list(dir?)` | List VisualShader resources with their mode. |
+| `vshader_read(path)` | Read a graph: node ids, positions, classes and connections. |
+| `vshader_node_types(filter?)` | Catalog of VisualShaderNode classes usable in node_add. |
+| `vshader_node_add(path, class_name, x?, y?, id?)` | Add a node to a graph and save. |
+| `vshader_node_remove(path, id)` | Remove a node (and its connections). |
+| `vshader_connect(path, from_node, from_port, to_node, to_port)` | Connect two nodes' ports. |
+| `vshader_disconnect(path, from_node, from_port, to_node, to_port)` | Disconnect two nodes' ports. |
+| `vshader_set_node_param(path, id, property, value)` | Set a property on a graph node (constants, functions...). |
+
+**`tilemap` group (5)** — TileSets and TileMapLayers
+
+| Tool | Description |
+| --- | --- |
+| `tileset_list(dir?)` | List TileSet resources with tile size and source count. |
+| `tileset_read(path)` | Read a TileSet: sources, atlas textures, physics layers. |
+| `tilemap_list(scene?)` | List TileMapLayer nodes across scenes. |
+| `tilemap_read(scene, node)` | Read a layer's used cells with source/atlas/alternative ids. |
+| `tilemap_stats(scene?)` | Per-scene cell counts. |
+
+**`navigation` group (4)** — nav regions and meshes
+
+| Tool | Description |
+| --- | --- |
+| `navigation_list_regions(scene?)` | List NavigationRegion2D/3D nodes across scenes. |
+| `navigation_read_region(scene, node)` | Read a region's navmesh summary. |
+| `navigation_read_mesh(path)` | Read a NavigationMesh/NavigationPolygon: vertices, polygons. |
+| `navigation_create_mesh(path, dimension, vertices, polygons)` | Create a navmesh resource from vertex/index lists. |
+
+**`translation` group (8)** — i18n
+
+| Tool | Description |
+| --- | --- |
+| `translation_list(dir?)` | List .csv/.po files plus registered translations. |
+| `translation_read(path)` | Read a CSV table: keys with every locale column. |
+| `translation_create(path, locales)` | Create a CSV table with a locale header row. |
+| `translation_add_key(path, key, values)` | Add a row to a CSV table. |
+| `translation_write(path, rows)` | Write a full CSV table (replaces rows). |
+| `translation_create_po(path, csv, locale)` | Create a .po file from a CSV table. |
+| `translation_register(path)` | Register a translation in project.godot. |
+| `translation_unregister(path)` | Remove a translation from project.godot. |
+
+**`physics` group (8)** — joints, physics materials, collision layers, 2D shapes
+
+| Tool | Description |
+| --- | --- |
+| `physics_joint_create(class_name, name?, parent?, position?)` | Add a joint node (PinJoint2D, HingeJoint3D...) to the open scene. |
+| `physics_joint_list(scene?)` | List joint nodes across scenes with parameters. |
+| `physics_joint_set_param(scene_node, property, value)` | Set a parameter on a joint in the open scene. |
+| `physics_material_list(dir?)` | List PhysicsMaterial resources. |
+| `physics_material_read(path)` | Read a PhysicsMaterial: friction, bounce, rough, absorbent. |
+| `physics_material_create(path, friction?, bounce?, rough?, absorbent?)` | Create a PhysicsMaterial resource. |
+| `physics_collision_layers_read()` | Read named 2D/3D collision (and render) layers from project.godot. |
+| `physics_collision_polygon_set_points(scene_node, points)` | Set the points of a CollisionPolygon2D in the open scene. |
+
+**`uid` group (4)** — resource UIDs (Godot 4.4+)
+
+| Tool | Description |
+| --- | --- |
+| `uid_get(path)` | Get the uid:// string of a file (sidecar or .tscn/.tres header). |
+| `uid_lookup(uid)` | Resolve a numeric UID to its res:// path. |
+| `uid_list_missing(limit?)` | List assets without a UID yet. |
+| `uid_update()` | Register missing assets in ResourceUID (idempotent). |
+
+**`utility` group (7)** — textures, styleboxes, signals, extensions, C#
+
+| Tool | Description |
+| --- | --- |
+| `utility_texture_list(dir?)` | List texture files with their size. |
+| `utility_texture_info(path)` | Read a texture: size, format, mipmaps, alpha. |
+| `utility_atlas_create(path, atlas, region)` | Create an AtlasTexture resource with a region. |
+| `utility_stylebox_read(path)` | Read a StyleBox resource. |
+| `utility_signal_catalog(class_name | script?)` | List every signal of a class or script with arg names. |
+| `utility_gdextension_read(path)` | Read a .gdextension file: configuration and libraries. |
+| `utility_csproj_list()` | List C# project files and the C# state. |
+
+**`diff` group (4)** — comparisons
+
+| Tool | Description |
+| --- | --- |
+| `diff_scenes(from, to)` | Diff two .tscn files: added/removed nodes, changed properties. |
+| `diff_resources(from, to)` | Diff two .tres resources: changed/added/removed properties. |
+| `diff_scene_live()` | Diff the open scene against its saved file. |
+| `diff_text(from, to)` | Diff two text files line by line. |
+
+**`import` group (3)** — .import sidecars
+
+| Tool | Description |
+| --- | --- |
+| `import_list(asset?)` | List .import files with their importer. |
+| `import_read(path)` | Read an .import file: importer and all option values. |
+| `import_write(path, options)` | Set importer options (applied on next reimport). |
+
+**`logs` group (4)** — game-run logs (user://logs)
+
+| Tool | Description |
+| --- | --- |
+| `logs_list()` | List log files: one godot.log per game run, plus backups. |
+| `logs_read(path?, tail?, filter?)` | Read a log (or its last N lines / filtered lines). |
+| `logs_clear()` | Delete every file under user://logs/. Destructive. |
+| `logs_user_dir()` | Locate the project's user:// data directory. |
+
+**`debugger` group (3)** — editor-process diagnostics
+
+| Tool | Description |
+| --- | --- |
+| `debugger_performance()` | FPS, physics/process time, draw calls, nodes, orphans. |
+| `debugger_memory()` | Physical/free RAM and static memory of the editor process. |
+| `debugger_video_memory()` | Video memory in use (0 in headless runs). |
+
+**`engine` group (3)** — engine info and export
+
+| Tool | Description |
+| --- | --- |
+| `engine_info()` | Version, build, features, executable and project paths. |
+| `engine_presets()` | List export presets: names, platforms, targets. |
+| `engine_export(preset, output_path?, debug?)` | Export via a headless process (needs export templates). |
+
 ### Runtime tools (14) — on-demand group "runtime"
 
 Control the **running game** through a WebSocket hub the game dials into (band 6670-6689, pin with `GODOT_MCP_RUNTIME_PORT`). The game connects via the `GodotMCPRuntime` autoload agent (`runtime_agent_install`, one time per project); it authenticates with the same machine registry tokens as the editor and idles harmlessly when the MCP server is off. The agent never runs inside the editor and keeps serving while the game is frozen, so freeze/step work. Once the game is up, no editor is needed — the channel is game ⇄ server directly.
@@ -345,6 +471,62 @@ Notes: `runtime_eval` compiles at runtime, so it needs debug builds (editor runs
 
 ---
 
+## Extensions — third-party addon adapters (33 tools)
+
+Extensions are the bridge to **third-party Godot addons**: when the addon is installed in the project, `detect_addons` (or `refresh_tools`) unlocks its tool group automatically; without the addon the group stays hidden. Each adapter exposes the addon's data model as normal MCP tools — no shim scripts, no per-project setup.
+
+**Better Terrain — extension (11 tools)**
+
+| Tool | Description |
+| --- | --- |
+| `terrain_list(tileset_path)` | List terrains defined in a TileSet (index, name, color, type). |
+| `terrain_add(tileset_path, name, color, type?, categories?)` | Add a terrain (type: match_tiles=0, match_vertices=1, category=2, decoration=3). |
+| `terrain_get(tileset_path, index)` | Get one terrain definition by index. |
+| `terrain_set(tileset_path, index, name?, color?, type?)` | Update a terrain's name/color/type. |
+| `terrain_remove(tileset_path, index)` | Remove a terrain by index. Destructive. |
+| `terrain_set_tile_type(tileset_path, source_id, x, y, terrain_index, alt_id?)` | Assign a tile (source + coords + alt) to a terrain type. |
+| `terrain_get_cell(node_path, x, y)` | Read the terrain type painted at a cell of a TileMapLayer in the open scene. |
+| `terrain_paint_cells(node_path, cells, type, update?)` | Paint terrain on `[[x,y],…]` cells and run the autotile solver; type `-1` erases. Batch with `update=false` then call `terrain_update`. |
+| `terrain_update(node_path?, cells?)` | Run the solver on given cells (or the whole used area when omitted). |
+| `terrain_fill(node_path, x, y, type, max_cells?)` | Flood-fill terrain from a cell. |
+| `terrain_save_tileset(tileset_path)` | Save a TileSet resource to disk after terrain edits. |
+
+**Dialogic 2 — extension (11 tools)**
+
+| Tool | Description |
+| --- | --- |
+| `dialogic_list_timelines(dir?)` | List Dialogic timelines (`.dtl` files). |
+| `dialogic_read_timeline(path)` | Read a timeline's text with line numbers. |
+| `dialogic_write_timeline(path, content)` | Write a timeline (`.dtl`): one event per line, choices indented with tabs. |
+| `dialogic_list_characters(dir?)` | List Dialogic characters (`.dch` files). |
+| `dialogic_read_character(path)` | Read a character: display name, color, portraits, description. |
+| `dialogic_create_character(path, display_name, color?, portrait_image?)` | Create a character (`.dch`). |
+| `dialogic_get_variables()` | Read the Dialogic variables dictionary from project settings. |
+| `dialogic_set_variable(name, value)` | Set a default Dialogic variable (a dotted path creates nested dictionaries). |
+| `dialogic_list_styles()` | List Dialogic styles (`.tres` with a `dialogic_style` script). |
+| `dialogic_list_glossary()` | List glossary files and their entries. |
+| `dialogic_add_glossary_entry(path, key, name, text)` | Add an entry to a glossary (`.tres`). |
+
+**Nexus Quest Weaver — extension (11 tools)**
+
+| Tool | Description |
+| --- | --- |
+| `quest_list(dir?)` | List quest blueprints (`.quest` files) with ids and titles. |
+| `quest_read(path)` | Read a blueprint: context node (id, title, description, rewards, type), graph nodes and connections. |
+| `quest_create(path, quest_id, title, description?, main?)` | Create a blueprint with a context node (MAIN or SIDE) and a Start node. |
+| `quest_set_info(path, title?, description?, quest_id?)` | Update a quest's id, title or description. |
+| `quest_add_task(path, task_id, description?, objectives?)` | Add a Task node with objectives (triggers: MANUAL=0, ITEM_COLLECT=1, LOCATION_ENTER=2, INTERACT=3, KILL=4). |
+| `quest_add_node(path, node_type, node_id, properties?)` | Add a flow node: branch, random, parallel, synchronize, event_listener, set_variable, jump, anchor, comment. |
+| `quest_connect(path, from, to, from_port?, to_port?)` | Connect two nodes (output port → input port). |
+| `quest_remove_node(path, node_id)` | Remove a node and its connections. Destructive. |
+| `quest_set_rewards(path, rewards)` | Set the quest's rewards array (list of `{label, amount}` or free-form dictionaries). |
+| `quest_save(path)` | Save a blueprint after edits (also rescans so the editor graph updates). |
+| `quest_get_state()` | Live quest state while the game runs with a QuestController: available/active/completed/failed. |
+
+Writing an adapter for another addon is plain GDScript — see [Writing your own tools (GDScript extensions)](#writing-your-own-tools-gdscript-extensions).
+
+---
+
 ## Typical workflow
 
 ```
@@ -362,7 +544,7 @@ Agent →   discover_tools {"request": ["dialogic"]}
 Agent →   dialogic_write_timeline("res://dialogue/intro.dtl", "…")
 ```
 
-The pattern is always the same: `search_tools` finds the right tool, `discover_tools` unlocks a suite when needed, and the file tools work even with the editor closed.
+The pattern is always the same: `search_tools` finds the right tool, `discover_tools` unlocks a group when needed, and the file tools work even with the editor closed.
 
 ## Writing your own tools (GDScript extensions)
 
@@ -400,7 +582,7 @@ Full guide with all options (`mark_read_only`, `mark_destructive`, schemas, grou
 | --- | --- |
 | `get_status` reports the editor not connected | Open the project in Godot with the addon enabled; the Output panel must show `MCP: godot-mcp-extended listening…`. Then call `refresh_tools`. |
 | Server does not find your project | Pass `--project /path/to/game` or set `GODOT_MCP_PROJECT`; the server must run against the same directory as the open editor instance. |
-| Suite tools missing after installing an addon | Call `refresh_tools`, then `detect_addons`, then activate the group with `discover_tools`. |
+| Extension tools missing after installing an addon | Call `refresh_tools`, then `detect_addons`, then activate the group with `discover_tools`. |
 | Tool calls fail with `UNSUPPORTED` | The companion addon (Better Terrain / Dialogic / Quest Weaver) is not installed in the project; install it or remove that tool from your request. |
 | Two editors open on the same project | Each instance takes its own port in the 6650–6669 band; the registry keys on the project path, so keep one editor per project. |
 | `get_godot_version` fails | Set `GODOT_BIN` to your Godot 4.7+ binary. |
@@ -417,4 +599,4 @@ The test suite includes a protocol-level simulator that exercises the bridge: gr
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The companion addons (Better Terrain, Dialogic 2, Nexus Quest Weaver) are **not bundled**; the suites only call their APIs when you have them installed.
+MIT — see [LICENSE](LICENSE). The companion addons (Better Terrain, Dialogic 2, Nexus Quest Weaver) are **not bundled**; the extension adapters only call their APIs when you have them installed.

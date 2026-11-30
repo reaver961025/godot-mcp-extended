@@ -1,8 +1,7 @@
 @tool
 class_name MCPToolOptions
 extends RefCounted
-## Fluent options builder for tool registration, in the spirit of
-## NPGameDev's godot-mcp-toolkit. Chain calls, then pass to
+## Fluent options builder for tool registration. Chain calls, then pass to
 ## MCPToolRegistry.add().
 
 

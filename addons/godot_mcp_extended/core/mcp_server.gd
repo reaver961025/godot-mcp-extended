@@ -83,6 +83,9 @@ func _pump() -> void:
 		while server != null and server.is_connection_available():
 			var tcp := server.take_connection()
 			var peer := WebSocketPeer.new()
+			# tools.list with every schema can reach a few MB; the default
+			# 64KiB outbound buffer overflows and drops the frame.
+			peer.set_outbound_buffer_size(16 * 1024 * 1024)
 			if peer.accept_stream(tcp) == OK:
 				_mutex.lock()
 				_peers[peer] = {"authed": false, "opened_ms": Time.get_ticks_msec()}
