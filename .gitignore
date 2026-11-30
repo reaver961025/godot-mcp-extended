@@ -1,0 +1,15 @@
+# Go
+/godot-mcp-extended
+*.test
+*.out
+go.work.sum
+
+# Godot
+.godot/
+*.translation
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
