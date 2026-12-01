@@ -20,6 +20,7 @@ var _token := ""
 var _registry: MCPToolRegistry
 var _mutex := Mutex.new()
 var _thread: Thread
+var _thread_started_ms := 0
 var _stop := false
 var _jobs := []           # main-thread jobs: {peer, id, method, params}
 var _replies := []        # responses from main thread, consumed by the thread
@@ -37,12 +38,31 @@ func _ready() -> void:
 	if _start_listening():
 		_thread = Thread.new()
 		_thread.start(_pump)
+		_thread_started_ms = Time.get_ticks_msec()
+
+
+# A GDScript VM fault inside the pump thread (seen when a first-run import
+# regenerates .uid files and reloads scripts whose bytecode the thread is
+# executing) silently kills the loop. The watchdog below restarts it so the
+# bridge comes back without restarting the editor. The grace period avoids
+# restarting a healthy thread that has not been scheduled yet.
+func _process(_delta: float) -> void:
+	if _stop or _thread == null:
+		return
+	if _thread.is_started() and not _thread.is_alive() \
+			and Time.get_ticks_msec() - _thread_started_ms > 5000:
+		_thread.wait_to_finish()
+		_thread = Thread.new()
+		_thread.start(_pump)
+		_thread_started_ms = Time.get_ticks_msec()
 
 
 func _exit_tree() -> void:
 	_stop = true
 	if _thread != null and _thread.is_started():
-		_thread.wait_to_finish()
+		if _thread.is_alive():
+			_thread.wait_to_finish()
+		# A fault-dead thread cannot be joined safely; leave it to the OS.
 		_thread = null
 	MCPRegistryEntry.unpublish()
 

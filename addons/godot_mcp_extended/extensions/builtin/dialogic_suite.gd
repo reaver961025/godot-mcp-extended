@@ -158,8 +158,10 @@ func _create_character(params: Dictionary) -> Dictionary:
 		char.add_portrait("Default", _res(params["portrait_image"]))
 		char.default_portrait = "Default"
 	var err := ResourceSaver.save(char, path)
+	if err != OK:
+		return {"success": false, "error": "save failed (code %d)" % err, "code": "SAVE_FAILED"}
 	EditorInterface.get_resource_filesystem().scan()
-	return {"success": err == OK, "path": path}
+	return {"success": true, "path": path}
 
 
 func _get_variables(_params: Dictionary) -> Dictionary:
@@ -244,5 +246,7 @@ func _add_glossary(params: Dictionary) -> Dictionary:
 	}
 	var added: bool = res.try_add_entry(entry)
 	if added:
-		ResourceSaver.save(res, path)
+		var err := ResourceSaver.save(res, path)
+		if err != OK:
+			return {"success": false, "error": "save failed (code %d)" % err, "code": "SAVE_FAILED"}
 	return {"success": added, "key": params["key"]}

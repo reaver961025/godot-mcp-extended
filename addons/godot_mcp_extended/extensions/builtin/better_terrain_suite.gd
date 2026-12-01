@@ -268,4 +268,6 @@ func _save(params: Dictionary) -> Dictionary:
 	if ts == null:
 		return {"success": false, "error": "tileset not found", "code": "NOT_FOUND"}
 	var err := ResourceSaver.save(ts, String(params["tileset_path"]))
-	return {"success": err == OK}
+	if err != OK:
+		return {"success": false, "error": "save failed (code %d)" % err, "code": "SAVE_FAILED"}
+	return {"success": true, "path": String(params["tileset_path"])}

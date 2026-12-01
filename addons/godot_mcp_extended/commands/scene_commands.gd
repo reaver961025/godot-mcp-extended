@@ -125,7 +125,9 @@ func _create_scene(params: Dictionary) -> Dictionary:
 	if err != OK:
 		return {"success": false, "error": "pack failed: %s" % err, "code": "PACK_FAILED"}
 	err = ResourceSaver.save(scene, path)
-	return {"success": err == OK, "path": path}
+	if err != OK:
+		return {"success": false, "error": "save failed (code %d)" % err, "code": "SAVE_FAILED"}
+	return {"success": true, "path": path}
 
 
 func _run_scene(params: Dictionary) -> Dictionary:

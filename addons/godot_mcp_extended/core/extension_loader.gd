@@ -18,7 +18,7 @@ func register(_registry: MCPToolRegistry, _server: Node) -> void:
 ## startup and again on refresh, which gives extension scripts hot-reload
 ## semantics through the MCP refresh_tools tool.
 static func load_all(registry: MCPToolRegistry, server: Node) -> Array:
-	var loaded := []
+	var found := {}  # path -> class name ("" when not in the global cache yet)
 	for entry in ProjectSettings.get_global_class_list():
 		if String(entry.get("base", "")) != "MCPExtension":
 			continue
@@ -27,10 +27,43 @@ static func load_all(registry: MCPToolRegistry, server: Node) -> Array:
 			continue
 		if path.begins_with("res://addons/godot_mcp_extended/core/"):
 			continue  # never load the base class itself
+		found[path] = String(entry.get("class", ""))
+	# First-run import: the plugin initializes mid-scan, before the editor's
+	# global class cache knows our builtin suites, and the list above comes
+	# back empty (catalog collapses to the base commands). Walk the directory
+	# directly as well so builtin suites always register.
+	_collect_scripts("res://addons/godot_mcp_extended/extensions", found)
+	var loaded := []
+	for path in found.keys():
 		var script := load(path)
-		if script == null:
+		if script == null or not _is_extension(script):
 			continue
 		var ext = script.new()
 		ext.register(registry, server)
-		loaded.append(String(entry.get("class", path)))
+		loaded.append(found[path] if String(found[path]) != "" else path)
 	return loaded
+
+
+static func _collect_scripts(dir_path: String, out: Dictionary) -> void:
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var name := d.get_next()
+	while name != "":
+		var full := dir_path.path_join(name)
+		if d.current_is_dir():
+			_collect_scripts(full, out)
+		elif name.ends_with(".gd"):
+			out[full] = out.get(full, "")
+		name = d.get_next()
+	d.list_dir_end()
+
+
+static func _is_extension(script: Script) -> bool:
+	var s: Script = script
+	while s != null:
+		if s.get_global_name() == "MCPExtension":
+			return true
+		s = s.get_base_script()
+	return false

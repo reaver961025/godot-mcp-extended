@@ -186,8 +186,10 @@ func _create(params: Dictionary) -> Dictionary:
 	graph.add_node(start)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var err := ResourceSaver.save(graph, path)
+	if err != OK:
+		return {"success": false, "error": "save failed (code %d)" % err, "code": "SAVE_FAILED"}
 	EditorInterface.get_resource_filesystem().scan()
-	return {"success": err == OK, "path": path}
+	return {"success": true, "path": path}
 
 
 func _set_info(params: Dictionary) -> Dictionary:
@@ -308,8 +310,10 @@ func _save(params: Dictionary) -> Dictionary:
 	if graph == null:
 		return {"success": false, "error": "quest not found", "code": "NOT_FOUND"}
 	var err := ResourceSaver.save(graph, path)
+	if err != OK:
+		return {"success": false, "error": "save failed (code %d)" % err, "code": "SAVE_FAILED"}
 	EditorInterface.get_resource_filesystem().scan()
-	return {"success": err == OK, "path": path}
+	return {"success": true, "path": path}
 
 
 func _get_state(_params: Dictionary) -> Dictionary:
