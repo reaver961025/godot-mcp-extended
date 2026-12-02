@@ -211,7 +211,9 @@ func _paint(params: Dictionary) -> Dictionary:
 	if ok and params.get("update", true):
 		bt.update_terrain_cells(layer, cells, true)
 	EditorInterface.mark_scene_as_unsaved()
-	return {"success": ok, "painted": cells.size()}
+	# report honestly: set_cells false (layer without BT data setup, invalid
+	# terrain index) must not claim painted cells
+	return {"success": ok, "painted": cells.size() if ok else 0}
 
 
 func _update(params: Dictionary) -> Dictionary:

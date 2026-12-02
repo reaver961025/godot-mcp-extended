@@ -25,36 +25,95 @@ var _stop := false
 var _jobs := []           # main-thread jobs: {peer, id, method, params}
 var _replies := []        # responses from main thread, consumed by the thread
 
+# Consecutive thread restarts inside the watchdog window; a burst means the
+# whole instance is broken (script reload corrupted the bytecode the running
+# instance was built from), not a one-off fault, and only a full rebuild of
+# this node — fresh script load, fresh registry — can recover the bridge.
+const REBUILD_AFTER_RESTARTS := 3
+const REBUILD_WINDOW_MS := 60000
+signal rebuild_requested
+
+var _restart_count := 0
+var _restart_window_ms := 0
+
 
 func _ready() -> void:
 	_registry = MCPToolRegistry.new()
 	_token = _generate_token()
 	_register_builtin_commands()
-	# Extensions load eagerly here (main thread) so tools.list can be
-	# answered directly by the pump thread without touching the editor.
-	_registry.begin_extension_load()
-	MCPExtension.load_all(_registry, self)
-	_registry.end_extension_load()
 	if _start_listening():
 		_thread = Thread.new()
 		_thread.start(_pump)
 		_thread_started_ms = Time.get_ticks_msec()
+	# Extension suites load on the main loop, NOT inside _ready: on large
+	# projects with many addons, editor boot fires script reloads that
+	# silently cancel suspended _ready execution ("Canceling suspended
+	# execution of _ready due to a script reload"), aborting suite
+	# registration mid-loop with no error. Deferred passes re-run the load
+	# until the registry count stabilizes, healing cancelled boots and
+	# reload storms alike.
+	# passes heal cancelled boots and reload storms alike (see _ext_load_pass)
+	get_tree().create_timer(EXT_LOAD_FIRST_DELAY_S).timeout.connect(_ext_load_pass)
 
 
-# A GDScript VM fault inside the pump thread (seen when a first-run import
-# regenerates .uid files and reloads scripts whose bytecode the thread is
-# executing) silently kills the loop. The watchdog below restarts it so the
+# Suite passes run until the registry count is unchanged twice in a row
+# (or the hard cap trips); every pass clears and re-loads, so partial or
+# cancelled earlier attempts are always repaired. The first pass is delayed
+# well past editor boot: addon-heavy projects fire script reloads during
+# boot that silently cancel suspended calls (see _ready), so loading too
+# early just burns passes into the storm.
+const EXT_LOAD_MAX_PASSES := 30
+const EXT_LOAD_PASS_DELAY_S := 5.0
+const EXT_LOAD_FIRST_DELAY_S := 40.0
+var _ext_passes := 0
+var _ext_stable := 0
+var _ext_last_count := -1
+
+
+func _ext_load_pass() -> void:
+	if _stop:
+		return
+	_ext_passes += 1
+	_registry.clear_extension_tools()
+	_registry.begin_extension_load()
+	_load_extensions()
+	_registry.end_extension_load()
+	var n := _registry.methods().size()
+	if n != _ext_last_count:
+		_ext_last_count = n
+		_ext_stable = 0
+	else:
+		_ext_stable += 1
+	if _ext_stable < 2 and _ext_passes < EXT_LOAD_MAX_PASSES:
+		get_tree().create_timer(EXT_LOAD_PASS_DELAY_S).timeout.connect(_ext_load_pass)
+
+
+# A GDScript VM fault inside the pump thread (seen when an editor scan or a
+# plugin-triggered reload storm invalidates scripts whose bytecode the thread
+# is executing) silently kills the loop. The watchdog below restarts it so the
 # bridge comes back without restarting the editor. The grace period avoids
-# restarting a healthy thread that has not been scheduled yet.
+# restarting a healthy thread that has not been scheduled yet. If the thread
+# keeps dying the instance itself is corrupt — emit rebuild_requested so the
+# plugin tears this node down and builds a fresh one.
 func _process(_delta: float) -> void:
 	if _stop or _thread == null:
 		return
 	if _thread.is_started() and not _thread.is_alive() \
 			and Time.get_ticks_msec() - _thread_started_ms > 5000:
 		_thread.wait_to_finish()
+		var _now := Time.get_ticks_msec()
+		if _now - _restart_window_ms > REBUILD_WINDOW_MS:
+			_restart_count = 0
+		_restart_window_ms = _now
+		_restart_count += 1
+		if _restart_count >= REBUILD_AFTER_RESTARTS:
+			push_warning("[Godot MCP] pump thread keeps dying (%d restarts in %d ms) — requesting full rebuild" % [_restart_count, REBUILD_WINDOW_MS])
+			_stop = true
+			rebuild_requested.emit()
+			return
 		_thread = Thread.new()
 		_thread.start(_pump)
-		_thread_started_ms = Time.get_ticks_msec()
+		_thread_started_ms = _now
 
 
 func _exit_tree() -> void:
@@ -185,6 +244,7 @@ func _handle_frame(peer: WebSocketPeer, text: String) -> bool:
 			var tools := _registry.tool_meta_list()
 			var groups := _registry.group_defs()
 			_mutex.unlock()
+			print("[Godot MCP] tools.list serving %d tools (server #%d, registry #%d)" % [tools.size(), get_instance_id(), _registry.get_instance_id()])
 			var include_schema := true
 			if typeof(msg.get("params")) == TYPE_DICTIONARY:
 				include_schema = bool(msg["params"].get("include_schema", true))
@@ -252,10 +312,14 @@ func _drain_jobs() -> void:
 		_mutex.unlock()
 
 
+func _load_extensions() -> void:
+	MCPExtension.load_all(_registry, self)
+
+
 func _refresh_extensions() -> Dictionary:
 	_registry.clear_extension_tools()
 	_registry.begin_extension_load()
-	MCPExtension.load_all(_registry, self)
+	_load_extensions()
 	_registry.end_extension_load()
 	return {"success": true, "refreshed": true}
 

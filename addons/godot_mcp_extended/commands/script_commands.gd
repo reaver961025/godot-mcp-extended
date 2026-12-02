@@ -126,10 +126,16 @@ func _list_gd_recursive(path: String, out: Array, depth: int) -> void:
 func _run_snippet(params: Dictionary) -> Dictionary:
 	var code := String(params.get("code", ""))
 	var expr := Expression.new()
-	var err := expr.parse(code, ["EditorInterface"])
+	# Bind the singletons snippets realistically need: the expression
+	# sandbox cannot resolve global classes (Engine, ProjectSettings…)
+	# by itself — unbound names fail with "Invalid named index".
+	var err := expr.parse(code, ["EditorInterface", "Engine", "ProjectSettings", "ResourceLoader"])
 	if err != OK:
 		return {"success": false, "error": "parse error: %s" % expr.get_error_text(), "code": "PARSE_ERROR"}
-	var result = expr.execute([EditorInterface], null, false)
+	# base_instance must be a live object: with null, method calls on
+	# constructed objects inside the expression fail with "self can't be
+	# used because instance is null" under Godot 4.7's expression sandbox.
+	var result = expr.execute([EditorInterface, Engine, ProjectSettings, ResourceLoader], self, false)
 	if expr.has_execute_failed():
 		return {"success": false, "error": expr.get_error_text(), "code": "EXECUTE_FAILED"}
 	return {"success": true, "value": str(result)}

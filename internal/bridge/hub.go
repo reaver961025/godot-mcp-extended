@@ -104,8 +104,18 @@ func (h *Hub) Refresh() error {
 		h.mu.Unlock()
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
+	// Ask the editor to re-run its extension load before pulling: editor
+	// boots on addon-heavy projects can be cancelled mid-load by script
+	// reloads, leaving the editor registry with builtin commands only. The
+	// editor-side refresh clears and re-loads every suite, repairing the
+	// registry; ignore errors so older addons without the command still
+	// serve their cached tool list.
+	refCtx, refCancel := context.WithTimeout(ctx, 120*time.Second)
+	_, _ = b.Call(refCtx, "refresh", map[string]any{})
+	refCancel()
+
 	result, err := b.Call(ctx, "tools.list", map[string]any{"include_schema": true})
 	if err != nil {
 		return fmt.Errorf("tools.list failed: %w", err)

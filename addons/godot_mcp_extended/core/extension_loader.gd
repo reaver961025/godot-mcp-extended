@@ -33,14 +33,23 @@ static func load_all(registry: MCPToolRegistry, server: Node) -> Array:
 	# back empty (catalog collapses to the base commands). Walk the directory
 	# directly as well so builtin suites always register.
 	_collect_scripts("res://addons/godot_mcp_extended/extensions", found)
+	print("[Godot MCP] load_all: %d candidate scripts (server #%s)" % [found.size(), str(server.get_instance_id())])
 	var loaded := []
 	for path in found.keys():
-		var script := load(path)
+		# CACHE_MODE_REPLACE: a reload storm (editor scans, plugin reloads)
+		# can leave corrupted bytecode in the resource cache; loading from
+		# the cache then either fails or returns a script whose new() faults
+		# with "Internal script error! Opcode: 0". Replacing the cached
+		# resource forces a fresh compile from disk, so every refresh gets
+		# a clean script and silently-missing suites recover.
+		var script: GDScript = ResourceLoader.load(path, "GDScript", ResourceLoader.CACHE_MODE_REPLACE)
 		if script == null or not _is_extension(script):
+			push_warning("[Godot MCP] extension failed to load: %s" % path)
 			continue
 		var ext = script.new()
 		ext.register(registry, server)
 		loaded.append(found[path] if String(found[path]) != "" else path)
+	print("[Godot MCP] load_all: %d/%d suites registered" % [loaded.size(), found.size()])
 	return loaded
 
 

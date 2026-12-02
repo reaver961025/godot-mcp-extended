@@ -45,7 +45,10 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 # ---- helpers ------------------------------------------------------------
 
 func _has_dialogic() -> bool:
-	return ResourceLoader.exists("res://addons/dialogic/plugin.cfg")
+	# plugin.cfg is a plain config file, not a loadable resource —
+	# ResourceLoader.exists() answers false for it even when Dialogic is
+	# installed, so every guarded tool reported "not installed".
+	return FileAccess.file_exists("res://addons/dialogic/plugin.cfg")
 
 
 func _fail_no_dialogic() -> Dictionary:
