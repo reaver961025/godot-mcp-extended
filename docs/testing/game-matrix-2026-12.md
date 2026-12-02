@@ -23,8 +23,13 @@ exercised the **12 runtime tools** against a genuinely running game process.
 | platformer2d | 213/213 | 98 | 103 | 12 | 0 | 0 |
 | creeps3d | 213/213 | 95 | 103 | 15 | 0 | 0 |
 | spacegame | 213/213 | 96 | 102 | 15 | 0 | 0 |
+| platformer2d regression (post-fix build) | 213/213 | 96 | 104 | 13 | 0 | 0 |
 | liblast | partial (see below) | — | — | — | several | 0 |
 | openliberty | see run log | — | — | — | — | 0 |
+
+The post-fix regression re-run (pump watchdog + directory-walk loader + SAVE_FAILED fixes in) kept
+213/213 reachable with zero transport errors and zero timeouts; its hard failures are only the 11
+`runtime_*` calls (no game running) plus the known driver artifacts.
 
 **Every tool in the catalog was reachable through the real MCP surface in all completed runs** — no
 transport failures, no desync between `tools/list` and `tools/call`, catalog stays at 213 with 22 groups.
@@ -68,8 +73,12 @@ agent attached to the runtime hub → results:
    `better_terrain_suite.gd` (`terrain.save_tileset`), `quest_weaver_suite.gd` (quest create + save).
    They now return `{"success": false, "error": "save failed (code N)", "code": "SAVE_FAILED"}`.
    **Verified**: blocked-path `scene_create` now answers `SAVE_FAILED / save failed (code 15)`.
-2. **`get_godot_version` hard-requires `GODOT_BIN`/PATH.** Honest failure, but when the editor bridge is
-   connected the version is available there — improvement candidate (not fixed in this pass).
+2. **`get_godot_version` hard-requires `GODOT_BIN`/PATH.** Honest failure, but the connected editor
+   already reports its engine version in the handshake ack. Fixed: `Bridge` now stores `godot_version`
+   from the ack (`Bridge.GodotVersion`), the hub exposes it, and the tool falls back to
+   `{"binary": "editor (bridge)", "source": "editor", "version": …}` when no binary is configured.
+   **Verified live**: a server with no `GODOT_BIN` and empty `PATH` answered with the editor's version
+   through the bridge.
 3. **First-run import: extension suites never registered (catalog collapsed to 26 tools).**
    `MCPExtension.load_all` discovers suites exclusively through
    `ProjectSettings.get_global_class_list()`, which the editor builds *during* the first filesystem scan —
@@ -87,11 +96,14 @@ agent attached to the runtime hub → results:
 
 ### OpenLiberty status (first-run giant)
 
-The bridge connects and serves tool calls (editor log shows ~85 served tool jobs with the fixes), but
-the full 213-tool matrix re-run on this project is still pending: the test harness waits only 60 s for
-the bridge, while a first-run import + plugin restart on a 1.6 GB project takes several minutes, so the
-driver recorded `connected=false` and exercised the 26 non-editor tools. Follow-up: raise the harness
-wait (or run the matrix a second time once the `.godot` cache exists — second runs import in seconds).
+Re-run after the fixes (watchdog + directory-walk loader, harness wait raised to 300 s). The worst-case
+scenario that previously killed the addon now holds: on a full first-run import of the 1.6 GB project,
+the editor log shows **zero `Internal script error` VM faults** (before: the plugin died mid-scan and
+the catalog collapsed to 26 tools), the bridge stays up for the whole session and serves tool calls
+(103 tool-registry jobs traced). The full 213-tool matrix in a single pass remains impractical on this
+project — serial editor-side execution means asset-scanning tools run for minutes each and the driver
+hit its 1 h wall-clock limit — which is the scalability finding below, not a regression: every other
+project completes 213/213 with zero timeouts.
 
 ## Findings (not bugs)
 

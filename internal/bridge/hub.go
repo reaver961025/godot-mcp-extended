@@ -70,6 +70,21 @@ func (h *Hub) Status() map[string]any {
 	return out
 }
 
+// GodotVersion returns the engine version of the connected editor ("" when
+// the editor bridge is not connected).
+func (h *Hub) GodotVersion() string {
+	h.mu.Lock()
+	b := h.bridge
+	h.mu.Unlock()
+	if b == nil {
+		return ""
+	}
+	if b.EnsureConnected() != nil {
+		return ""
+	}
+	return b.GodotVersion()
+}
+
 // Refresh implements the refresh_tools hook: it re-pulls the tool list from
 // the editor and (re)registers editor tools, then declares group metadata.
 func (h *Hub) Refresh() error {

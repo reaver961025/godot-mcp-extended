@@ -56,6 +56,8 @@ type Bridge struct {
 	tokenPath string
 	// addr is "127.0.0.1:port".
 	addr string
+	// godotVersion is the engine version reported in the handshake ack.
+	godotVersion string
 
 	// pending maps request id -> waiting caller.
 	pending map[int64]chan *WireResponse
@@ -149,11 +151,20 @@ func (b *Bridge) Connect(ctx context.Context) error {
 	}
 	b.conn = conn
 	b.token = token
+	b.godotVersion = ack.GodotVersion
 	b.readerDone = make(chan struct{})
 	b.mu.Unlock()
 
 	go b.readLoop(conn)
 	return nil
+}
+
+// GodotVersion returns the engine version the editor reported in its
+// handshake ack ("" when no editor is connected).
+func (b *Bridge) GodotVersion() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.godotVersion
 }
 
 // readLoop pumps frames from the addon and dispatches them to pending

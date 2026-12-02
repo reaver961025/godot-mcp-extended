@@ -100,7 +100,6 @@ func main() {
 	// Local + meta tools.
 	localCtx := &tools.LocalToolsCtx{ProjectRoot: rootAbs, ReadOnly: *readOnly}
 	tools.RegisterLocalTools(reg, localCtx)
-
 	handler := server.NewHandler(reg, "godot-mcp-extended", version, instructions)
 
 	// Runtime hub: running games dial in through the autoload agent.
@@ -112,6 +111,8 @@ func main() {
 	// and a nil callback would panic inside Refresh.
 	var onListChanged func() = func() {}
 	hub := bridge.NewHub(reg, rootAbs, func() { onListChanged() })
+	// get_godot_version falls back to the connected editor's engine version.
+	localCtx.EditorVersion = hub.GodotVersion
 	tools.SetRefreshHook(hub.Refresh)
 	tools.RegisterMetaTools(reg, combinedStatus{hub, rh}, func() { onListChanged() })
 	tools.RegisterRuntimeTools(reg, rh, rootAbs, hub)

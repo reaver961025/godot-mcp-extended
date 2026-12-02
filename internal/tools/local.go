@@ -20,6 +20,10 @@ type LocalToolsCtx struct {
 	ProjectRoot string
 	// ReadOnly disables every mutating local tool.
 	ReadOnly bool
+	// EditorVersion, when set, reports the engine version of the connected
+	// editor ("" when unknown); get_godot_version falls back to it when no
+	// Godot binary is configured on the machine.
+	EditorVersion func() string
 }
 
 // projectPath resolves a res:// or relative path against the project root
@@ -94,7 +98,7 @@ func RegisterLocalTools(reg *catalog.Registry, ctx *LocalToolsCtx) {
 	searchProject(reg, ctx)
 	readProjectConfig(reg, ctx)
 	detectAddons(reg, ctx)
-	godotVersion(reg)
+	godotVersion(reg, ctx)
 }
 
 // ---- helpers -----------------------------------------------------------
@@ -537,16 +541,26 @@ func detectAddons(reg *catalog.Registry, ctx *LocalToolsCtx) {
 
 // ---- get_godot_version -------------------------------------------------------
 
-func godotVersion(reg *catalog.Registry) {
+func godotVersion(reg *catalog.Registry, ctx *LocalToolsCtx) {
 	reg.MustRegister(&catalog.ToolEntry{
 		Name:        "get_godot_version",
 		Title:       "Godot version",
-		Description: "Return the version of the Godot binary this server will use (from GODOT_BIN or PATH).",
+		Description: "Return the version of the Godot binary this server will use (from GODOT_BIN or PATH), or of the connected editor when no binary is configured.",
 		Schema:      mustSchema(map[string]any{}),
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: mcp.BoolPtr(true)},
 		Handler: func(raw json.RawMessage) (*mcp.CallToolResult, error) {
 			bin, err := godotenv.FindGodotBinary()
 			if err != nil {
+				// No binary on this machine: fall back to the version the
+				// connected editor reported in its handshake ack.
+				if ctx != nil && ctx.EditorVersion != nil {
+					if v := ctx.EditorVersion(); v != "" {
+						return result(map[string]any{
+							"binary": "editor (bridge)", "version": v,
+							"source": "editor",
+						}), nil
+					}
+				}
 				return mcp.ErrorResult(err.Error()), nil
 			}
 			ver, err := godotenv.GodotVersion(bin)
