@@ -70,7 +70,8 @@ After adding (or editing) the file, call `refresh_tools` from your AI client; th
 
 | File | Shows |
 | --- | --- |
-| `extensions/builtin/better_terrain_suite.gd` | Tool suites over another addon's autoload; flood-fill algorithm; TileSet + TileMapLayer editing. |
+| `extensions/builtin/better_terrain_suite.gd` | Tool suite over another addon's autoload: terrains, categories, peering rules, symmetry and terrain painting. |
+| `extensions/builtin/tileset_suite.gd`, `tilemap_suite.gd`, `autotile_suite.gd` | TileSet resources, TileMapLayer drawing and Godot terrain painting as three on-demand groups. |
 | `extensions/builtin/dialogic_suite.gd` | Text-file tools (`.dtl`), resource tools (`.dch`), project-settings variables. |
 | `extensions/builtin/quest_weaver_suite.gd` | Binary resources (`.quest`) via `load`/`ResourceSaver`; graph node/connection editing. |
 

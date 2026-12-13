@@ -6,6 +6,7 @@ extends RefCounted
 
 
 var _tools := {}  # method:String -> { "handler": Callable, "meta": Dictionary }
+var _aliases := {}  # former method name -> method it now answers for
 var _extension_methods := []  # methods registered during extension load
 var _loading_extensions := false
 var _keep_alive := []  # strong refs to the objects bound to handlers
@@ -50,16 +51,30 @@ func add(method: String, handler: Callable, options: MCPToolOptions = null) -> b
 	return true
 
 
+## Let a tool also answer calls made under `alias` (a name it had before a
+## rename). The alias dispatches to `method` but is left out of tools.list,
+## so the catalog shows a single name per tool.
+func add_alias(alias: String, method: String) -> bool:
+	if alias.is_empty() or not _tools.has(method) or _tools.has(alias) or _aliases.has(alias):
+		return false
+	_aliases[alias] = method
+	return true
+
+
 func remove(method: String) -> void:
 	_tools.erase(method)
+	for alias in _aliases:
+		if _aliases[alias] == method:
+			_aliases.erase(alias)
 
 
 func clear() -> void:
 	_tools.clear()
+	_aliases.clear()
 
 
 func has(method: String) -> bool:
-	return _tools.has(method)
+	return _tools.has(method) or _aliases.has(method)
 
 
 func methods() -> Array:
@@ -69,6 +84,8 @@ func methods() -> Array:
 ## Dispatch a tool call. Handlers must return a Dictionary; "success" is
 ## forced to true when absent so every tool answers the shared envelope.
 func call_tool(method: String, params: Dictionary) -> Dictionary:
+	if _aliases.has(method):
+		method = _aliases[method]
 	if not _tools.has(method):
 		return {"success": false, "error": "unknown method: %s" % method, "code": "NOT_FOUND"}
 	var handler: Callable = _tools[method]["handler"]
@@ -76,6 +93,11 @@ func call_tool(method: String, params: Dictionary) -> Dictionary:
 	if typeof(result) != TYPE_DICTIONARY:
 		return {"success": false, "error": "handler failed (see editor log)", "code": "INTERNAL"}
 	var dict: Dictionary = result
+	# A runtime error inside a handler aborts it and yields the return type's
+	# default value — an empty Dictionary. Every real handler returns at least
+	# "success", so an empty answer is a failed call, never an empty success.
+	if dict.is_empty():
+		return {"success": false, "error": "handler aborted by a script error (see editor log)", "code": "INTERNAL"}
 	if not dict.has("success"):
 		dict["success"] = true
 	return dict
@@ -95,6 +117,8 @@ func tool_meta_list() -> Array:
 
 
 func get_schema(method: String) -> Dictionary:
+	if _aliases.has(method):
+		method = _aliases[method]
 	if not _tools.has(method):
 		return {}
 	var meta: Dictionary = _tools[method]["meta"]

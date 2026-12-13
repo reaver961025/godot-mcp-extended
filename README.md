@@ -1,8 +1,8 @@
 # godot-mcp-extended
 
-An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding agents open, inspect and edit your game project — including first-class **extension adapters** for the **Better Terrain**, **Dialogic 2** and **Nexus Quest Weaver** addons and 18 engine tool groups (domain data, shaders, i18n, physics, navigation, debugging, export...).
+An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding agents open, inspect and edit your game project — including first-class **extension adapters** for the **Better Terrain**, **Dialogic 2** and **Nexus Quest Weaver** addons and 20 engine tool groups (domain data, shaders, i18n, physics, navigation, debugging, export...).
 
-- **213 tools** in total: file tools that work with the editor closed, live editor tools when it is open, 18 engine tool groups (domain data, shaders, i18n, physics, navigation, debugging, logs...), **3 extension adapters for third-party addons** (Better Terrain, Dialogic 2, Quest Weaver), and runtime tools that control the RUNNING game.
+- **295 tools** in total: file tools that work with the editor closed, live editor tools when it is open, 20 engine tool groups (domain data, shaders, i18n, physics, navigation, debugging, logs...), **3 extension adapters for third-party addons** (Better Terrain, Dialogic 2, Quest Weaver), and runtime tools that control the RUNNING game.
 - **Small always-on surface**: only meta + file + core editor tools are visible at startup; the on-demand groups (engine tools, extensions, runtime) are activated in one call when needed, so the tool list stays readable.
 - **Extensible in GDScript**: drop one `.gd` file in your project and its tools appear in the server — no Go code, no rebuild.
 - **Safe by default**: the addon listens on loopback with per-instance token auth; file operations are sandboxed to the project directory and `.git`/`.godot`/`project.godot` are protected.
@@ -19,7 +19,7 @@ An MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding ag
                                                  │  Godot editor addon      │
                                                  │  addons/godot_mcp_ext…  │
                                                  │  • 51 built-in commands │
-                                                 │  • 18 engine tool groups│
+                                                 │  • 20 engine tool groups│
                                                  │  • 3 extension adapters │
                                                  │    (terrain / dialogic /│
                                                  │     quest weaver)       │
@@ -110,7 +110,7 @@ Then in your client call `get_status` — it should report the bridge as connect
 
 ---
 
-## Tool reference — all 213 tools
+## Tool reference — all 295 tools
 
 Tools are grouped by layer. **Meta and file tools never need the editor.** **Editor tools** appear automatically while the editor is connected. **Engine, extension and runtime tools** live in on-demand groups that must be activated first. Names use `_` on the wire (e.g. the addon registers `node.create`, your client sees `node_create`).
 
@@ -219,16 +219,16 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `runtime_agent_install()` | Add the `GodotMCPRuntime` autoload (the agent ships inside the addon). One-time bootstrap. |
 | `runtime_agent_uninstall()` | Remove the autoload. Destructive. |
 
-### Engine tool groups (103) — on-demand
+### Engine tool groups (185) — on-demand
 
 Only the tools above are visible at startup. Engine tools live in groups that the model (or you) activates with `discover_tools` when needed — this keeps the tool list small and relevant. Engine groups need no third-party addon:
 
 ```
 > discover_tools {"request": ["dialogic"]}      (editor not running in this example)
-Groups: 22
+Groups: 24
 - animation (8 tools) [inactive] — keywords: animation, anim, keyframe, track, tween
 - audio (6 tools) [inactive] — keywords: audio, bus, sound, volume, effect, mixer
-- better_terrain (11 tools) [inactive] — keywords: terrain, tilemap, autotile, tiles
+- better_terrain (25 tools) [inactive] — keywords: better terrain, terrain, autotile, peering, symmetry, tilemap, tiles
 - debugger (3 tools) [inactive] — keywords: debug, debugger, performance, fps, memory, video, monitor, profiler
 - dialogic (11 tools) [active] — keywords: dialogue, dialog, conversation, vn...
 - diff (4 tools) [inactive] — keywords: diff, compare, changes, delta, version, scene, resource, text
@@ -248,6 +248,8 @@ Groups: 22
 - translation (8 tools) [inactive] — keywords: translation, locale, csv, po, i18n, gettext, localization, language
 - uid (4 tools) [inactive] — keywords: uid, unique, id, resource, uid_file, sidecar, missing
 - utility (7 tools) [inactive] — keywords: utility, texture, atlas, stylebox, signals, gdextension, csproj, csharp
+- autotile (18 tools) [inactive] — keywords: autotile, terrain, peering, bits, paint, connect
+- tileset (35 tools) [inactive] — keywords: tileset, atlas, source, tile, alternative
 
 Activated: dialogic
 Visible tools now: 23 (12 base + 11 dialogic; with the editor connected, 74)
@@ -471,25 +473,138 @@ Notes: `runtime_eval` compiles at runtime, so it needs debug builds (editor runs
 
 ---
 
-## Extensions — third-party addon adapters (33 tools)
+### Tile tools — TileSet, TileMapLayer, terrains and Better Terrain
 
-Extensions are the bridge to **third-party Godot addons**: when the addon is installed in the project, `detect_addons` (or `refresh_tools`) unlocks its tool group automatically; without the addon the group stays hidden. Each adapter exposes the addon's data model as normal MCP tools — no shim scripts, no per-project setup.
+The tile tools are split into four groups, one per job, so each one stays small and easy to discover:
 
-**Better Terrain — extension (11 tools)**
+- **`tileset`** edits TileSet *resources* on disk: atlas sources, tiles, alternatives and their per-tile data.
+- **`tilemap`** edits the TileMapLayer *nodes* of the open scene: their layers and plain tile drawing (paint, read, replace, erase) with one given tile per cell.
+- **`autotile`** handles Godot's built-in terrains: terrain sets, peering bits, and painting that lets the engine pick the right tile.
+- **`better_terrain`** drives the Better Terrain addon: terrains, categories, decoration, tile rules (peering and symmetry) and terrain painting.
+
+#### tileset (35 tools)
 
 | Tool | Description |
 | --- | --- |
-| `terrain_list(tileset_path)` | List terrains defined in a TileSet (index, name, color, type). |
-| `terrain_add(tileset_path, name, color, type?, categories?)` | Add a terrain (type: match_tiles=0, match_vertices=1, category=2, decoration=3). |
-| `terrain_get(tileset_path, index)` | Get one terrain definition by index. |
-| `terrain_set(tileset_path, index, name?, color?, type?)` | Update a terrain's name/color/type. |
-| `terrain_remove(tileset_path, index)` | Remove a terrain by index. Destructive. |
-| `terrain_set_tile_type(tileset_path, source_id, x, y, terrain_index, alt_id?)` | Assign a tile (source + coords + alt) to a terrain type. |
-| `terrain_get_cell(node_path, x, y)` | Read the terrain type painted at a cell of a TileMapLayer in the open scene. |
-| `terrain_paint_cells(node_path, cells, type, update?)` | Paint terrain on `[[x,y],…]` cells and run the autotile solver; type `-1` erases. Batch with `update=false` then call `terrain_update`. |
-| `terrain_update(node_path?, cells?)` | Run the solver on given cells (or the whole used area when omitted). |
-| `terrain_fill(node_path, x, y, type, max_cells?)` | Flood-fill terrain from a cell. |
-| `terrain_save_tileset(tileset_path)` | Save a TileSet resource to disk after terrain edits. |
+| `list()` | List TileSet resources (.tres/.res) under a directory: tile size and source, tile, physics layer and terrain set counts. |
+| `read()` | Read a TileSet: shape and layout, every atlas source with its tiles, physics/occlusion/navigation/custom-data layers, terrain sets and pattern count. |
+| `create()` | Create a new TileSet resource file, optionally with a first atlas source (and one tile per atlas region when create_tiles=true). Fails when the file exists. |
+| `update()` | Set top-level properties of a TileSet (tile_size, tile_shape, tile_layout, tile_offset_axis, uv_clipping, resource_name). Unknown properties and refused values are listed in `failed`. |
+| `duplicate()` | Copy a TileSet file as saved on disk to a new path. |
+| `delete()` | Delete a TileSet resource file from the project. |
+| `source_add()` | Add an atlas source (a texture cut into tile regions) to a TileSet. |
+| `source_read()` | Read one atlas source: texture, margins, separation, region size, grid size and its tiles. |
+| `source_update()` | Change an atlas source's texture, region size, margins, separation, texture padding or id. Refused when tiles would no longer fit the texture unless clear_outside=true removes them (Godot drops such tiles when the file is reloaded). |
+| `source_remove()` | Remove a source and all its tiles from a TileSet. |
+| `tiles_list()` | List the tiles of an atlas source: atlas coords, size in cells and alternative ids. Use it to pick tiles before painting. |
+| `tile_create()` | Create a tile in an atlas source at atlas coords (its top-left cell), optionally spanning w x h cells. |
+| `tile_create_region()` | Create one tile in every free cell of an atlas rect (w x h cells starting at x, y). |
+| `tile_remove()` | Remove a tile and its alternative tiles from an atlas source. |
+| `tile_move()` | Move a tile to other atlas coords, optionally changing its size in cells. |
+| `tile_read()` | Read everything about a tile: rendering flags, animation, collision polygons, navigation, occluders, custom data and its terrain assignment with peering bits. |
+| `tile_update()` | Set rendering properties of a tile or alternative: flip_h, flip_v, transpose, modulate, z_index, y_sort_origin, probability, texture_origin, material (resource path). |
+| `tile_set_animation()` | Make a tile animated: frames laid out in the atlas (columns, frames_count, separation), frame durations, speed and mode. frames_count=0 removes the animation. |
+| `tile_add_alternative()` | Create an alternative tile (a variant of a tile: flipped, tinted, with other collision...). Returns its id. |
+| `tile_remove_alternative()` | Remove an alternative tile by id (the base tile, id 0, cannot be removed). |
+| `tile_set_alternative_id()` | Change the id of an alternative tile. |
+| `layer_add()` | Add a layer to a TileSet. kind: physics (collision_layer, collision_mask, priority, physics_material), occlusion (light_mask, sdf_collision), navigation (layers bitmask) or custom_data (name, type). |
+| `layer_update()` | Update a TileSet layer with the same parameters as layer_add for its kind. Returns the properties applied. |
+| `layer_remove()` | Remove a TileSet layer by kind and index (the tile data of that layer is lost). |
+| `layer_move()` | Reorder a TileSet layer (of one kind) to another index. |
+| `tile_set_collision()` | Replace every collision polygon of a tile on a physics layer. polygons: one entry per polygon, each a list of [x, y] points in pixels relative to the tile, or {points, one_way, one_way_margin}. An empty list removes the collision. |
+| `tile_add_collision()` | Append one collision polygon to a tile on a physics layer. |
+| `tile_remove_collision()` | Remove one collision polygon (polygon_index) or all of them from a tile on a physics layer. |
+| `tile_set_navigation()` | Set the navigation polygon of a tile on a navigation layer from outlines (each a list of [x, y] points in pixels relative to the tile). An empty list removes it. |
+| `tile_set_occluder()` | Set the light occluder polygon of a tile on an occlusion layer from [x, y] points in pixels relative to the tile. An empty list removes it. |
+| `tile_set_custom_data()` | Set a custom data value of a tile. `layer` is the custom data layer name or index; the value must match the layer's type. |
+| `tile_clear_custom_data()` | Reset a custom data value of a tile to the default of its layer type (`layer` is the layer name or index). Godot keeps the slot itself, so this is the closest to a removal the engine offers. |
+| `patterns_list()` | List the patterns saved in a TileSet (groups of tiles the tile palette places at once). |
+| `pattern_add()` | Save a pattern in a TileSet: cells as [{x, y, source_id, atlas_x, atlas_y, alternative}]. |
+| `pattern_remove()` | Remove a pattern from a TileSet by index. |
+
+#### tilemap (20 tools)
+
+| Tool | Description |
+| --- | --- |
+| `list()` | List every TileMapLayer node of the project's saved scenes (or of one scene) with its TileSet and cell count. |
+| `read()` | Read the cells of a TileMapLayer straight from a saved scene file: x, y, source_id, atlas_x, atlas_y, alternative per cell. |
+| `stats()` | Per scene: how many cells its TileMapLayer nodes use. |
+| `layers_list()` | List the TileMapLayer nodes of the open scene. |
+| `layer_read()` | Read one TileMapLayer: its TileSet, visibility and rendering flags, cell count, used rect and cells per source. |
+| `layer_create()` | Add a TileMapLayer to the open scene. |
+| `layer_update()` | Change a TileMapLayer: assign its TileSet and/or set properties (position, modulate, z_index, enabled, y_sort_enabled, rendering_quadrant_size...). |
+| `layer_duplicate()` | Duplicate a TileMapLayer with its cells and child nodes. |
+| `layer_delete()` | Delete a TileMapLayer from the open scene (its cells are lost). |
+| `cell_get()` | Read one cell: which tile it holds (source, atlas coords, alternative) or empty: true. |
+| `cells_read()` | List the used cells of a TileMapLayer (optionally inside a rect or from one source); x, y, source_id, atlas_x, atlas_y, alternative per cell. |
+| `cell_set()` | Paint one cell with one tile. |
+| `cells_set()` | Paint many cells at once: cells = [{x, y, source_id, atlas_x, atlas_y, alternative}]. Nothing is painted when one entry is invalid. |
+| `paint_rect()` | Fill a rectangle of cells with one tile: rect = {x, y, w, h} or x, y, w, h. |
+| `paint_line()` | Draw a straight line of cells between two cells with one tile: from = [x, y], to = [x, y]. |
+| `paint_pattern()` | Place a group of tiles at once: pattern = [{x, y, source_id, atlas_x, atlas_y, alternative}] with x, y relative to each other, placed with its top-left cell at x, y. |
+| `erase_cells()` | Empty a list of cells: cells = [[x, y], ...]. |
+| `erase_rect()` | Empty every cell of a rectangle: rect = {x, y, w, h}. |
+| `replace_tile()` | Replace every cell holding one tile with another (used to swap a tile for its variant); omit from.alternative or from.atlas_x/atlas_y to match any. |
+| `clear()` | Empty every cell of a TileMapLayer. |
+
+#### autotile (18 tools)
+
+| Tool | Description |
+| --- | --- |
+| `read()` | Read the terrain sets of a TileSet (path) or of a layer's TileSet (node): mode, valid peering directions, terrains with name and color, and every tile assigned to a terrain with its peering bits. |
+| `tiles_list()` | List the tiles assigned to a terrain (optionally of one terrain set or one terrain) with their peering bits. |
+| `tile_get()` | Read the terrain assignment of one tile: its terrain set, terrain and peering bits. |
+| `set_add()` | Add a terrain set to a TileSet; returns its index. terrains: ["Grass", "Dirt"] creates the terrains in the same call. |
+| `set_update()` | Change a terrain set: its matching mode and/or its position. |
+| `set_remove()` | Remove a terrain set; the tiles assigned to it lose their assignment. |
+| `terrain_add()` | Add a terrain (name, color) to a terrain set; returns its index. |
+| `terrain_update()` | Rename a terrain, change its color or move it to another index. |
+| `terrain_remove()` | Remove a terrain from a terrain set; the peering bits that pointed to it are cleared. |
+| `tile_assign()` | Assign a tile to a terrain (and optionally set its peering bits). Changing the terrain set of a tile resets its peering bits. |
+| `tile_peering_set()` | Set or clear some peering bits of a tile that is already assigned to a terrain. |
+| `tile_unassign()` | Remove a tile from its terrain (clears terrain set, terrain and peering bits). |
+| `assign_blob()` | Assign a 2x2 or 3x3 block of tiles to one terrain with the standard peering of a blob autotile (corners, edges, centre), so set_cells_terrain_connect can pick the right tile. rect = {x, y, w, h} is the block in atlas cells. |
+| `paint_connect()` | Paint cells with a terrain: Godot picks the assigned tile whose peering bits fit the painted cells and their surroundings. cells = [[x, y], ...]. |
+| `paint_path()` | Paint a path of neighbouring cells with a terrain (each cell connects to the previous and the next one). path = [[x, y], ...]. |
+| `paint_rect()` | Paint every cell of a rectangle with a terrain, as one connected area. rect = {x, y, w, h}. |
+| `cell_get()` | Read one cell of a layer: the tile it holds and the terrain that tile stands for. |
+| `cells_read()` | List the used cells of a layer with the terrain each one shows (optionally inside a rect). |
+
+## Extensions — third-party addon adapters (47 tools)
+
+Extensions are the bridge to **third-party Godot addons**: when the addon is installed in the project, `detect_addons` (or `refresh_tools`) unlocks its tool group automatically; without the addon the group stays hidden. Each adapter exposes the addon's data model as normal MCP tools — no shim scripts, no per-project setup.
+
+**Better Terrain — extension (25 tools)**
+
+| Tool | Description |
+| --- | --- |
+| Tool | Description |
+| --- | --- |
+| `read()` | Read the Better Terrain setup of a TileSet (path) or of a layer's TileSet (node): terrains with name, color, type, categories and icon, the categories, the decoration and the peering directions each terrain type uses. |
+| `terrain_list()` | List the terrains of a TileSet (index, name, color, type, categories, number of tiles), optionally only those of one type. |
+| `terrain_get()` | Read one terrain (index -1 is the decoration). |
+| `categories()` | List the categories of a TileSet: the terrains of type "category" that other terrains can match as. |
+| `terrain_add()` | Add a terrain to a TileSet and return its index. type: match_tiles (default), match_vertices or category; categories name the categories the terrain matches as. An icon is a resource path or {source_id, coord}. |
+| `terrain_update()` | Change a terrain: rename it, change its color or type, set the categories it matches as, give it an icon (null removes it) or move it to another index. Whatever is not passed stays as it is. |
+| `terrain_swap()` | Swap the positions of two terrains; the tiles and rules that use them follow. |
+| `terrain_remove()` | Remove a terrain. The tiles that stood for it become plain tiles and the other terrains are renumbered. |
+| `decoration_update()` | Change the built-in decoration (the name, color and icon shown for tiles that fill empty cells next to a terrain). Tiles become decoration tiles with better_terrain.tile_type_set. |
+| `tiles_list()` | List the tiles of a TileSet that stand for a terrain (optionally of one terrain, "decoration" included) with their peering and symmetry. |
+| `tile_get()` | Read one tile's Better Terrain data: the terrain it stands for, its peering directions and its symmetry. |
+| `tile_type_set()` | Make tiles stand for a terrain ("decoration" for tiles that fill empty cells, "none" to take them out of every terrain). Pass x, y for one tile or rect = {x, y, w, h} for a block of tiles. |
+| `tile_peering_add()` | Add matching rules to a tile: in each listed direction the neighbouring cell must hold one of the given terrains. Tiles without rules fit anywhere. |
+| `tile_peering_remove()` | Remove matching rules of a tile: the listed directions, either all of their terrains or only the given ones. |
+| `tile_peering_set()` | Replace every matching rule of a tile: peering = {"right_side": ["Grass"], "bottom_side": ["Grass"]} (directions left out have no rule). |
+| `tile_symmetry_set()` | Set how a tile may be mirrored or rotated when it is placed: none, mirror, flip, reflect, rotate_clockwise, rotate_counter_clockwise, rotate_180, rotate_all or all. |
+| `assign_blob()` | Make a block of tiles (rect = {x, y, w, h}, 2x2 or 3x3) the autotile of one terrain: every tile gets the matching rules of its place in the block (centre, edge, corner), so the solver picks the right tile. Works for match_tiles and match_vertices terrains. |
+| `cell_get()` | Read the terrain of one cell of a layer: the terrain index or empty / non_terrain, and the tile it holds. |
+| `cells_read()` | List the used cells of a layer with the terrain each one holds (optionally inside a rect). |
+| `cell_set()` | Paint one cell with a terrain ("decoration" or an empty cell with -1 / "empty"); the autotile solver runs over the cell and its neighbours unless update is false. |
+| `cells_set()` | Paint cells with a terrain (cells = [[x, y], ...] or rect = {x, y, w, h}); the autotile solver runs over them and their neighbours unless update is false. |
+| `cells_replace()` | Change cells that already show a tile of another terrain into the same shape of the given terrain (a grass edge becomes a stone edge), without running the solver. |
+| `fill()` | Flood-fill from a cell: every cell connected to it that holds the same terrain gets the new terrain, then the solver runs over the filled area. |
+| `update()` | Run the Better Terrain solver on cells (cells = [[x, y], ...] or rect), or on the whole layer when neither is given. |
+| `save()` | Write a TileSet resource to disk after edits made with save = false. |
 
 **Dialogic 2 — extension (11 tools)**
 
@@ -586,6 +701,7 @@ Full guide with all options (`mark_read_only`, `mark_destructive`, schemas, grou
 | Tool calls fail with `UNSUPPORTED` | The companion addon (Better Terrain / Dialogic / Quest Weaver) is not installed in the project; install it or remove that tool from your request. |
 | Two editors open on the same project | Each instance takes its own port in the 6650–6669 band; the registry keys on the project path, so keep one editor per project. |
 | `get_godot_version` fails | Set `GODOT_BIN` to your Godot 4.7+ binary. |
+| No bridge in a headless editor run (`godot --headless -e ...`) | The plugin does not start its server when the display server is headless: importing or reimporting a project recompiles scripts and the server thread would crash the process. Set `GODOT_MCP_ALLOW_HEADLESS=1` to start it anyway (for scripted editing only). |
 
 ## Development
 

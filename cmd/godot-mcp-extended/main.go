@@ -46,12 +46,13 @@ func (c combinedStatus) Status() map[string]any {
 	return out
 }
 
-var version = "1.3.0"
+var version = "1.4.0"
 
 const instructions = `Godot 4.7+ game development server.
 - Use search_tools to find tools by keyword; tools are grouped and on-demand groups must be activated with discover_tools before their tools appear.
 - File tools (list_project_files, read_file, write_file, search_in_project...) work without the editor.
-- Editor tools (scene_*, node_*, script_*, terrain_*, dialogic_*, quest_*) require the Godot editor running with the godot_mcp_extended addon enabled; call refresh_tools after starting it.
+- Editor tools (scene_*, node_*, script_*, tileset_*, tilemap_*, autotile_*, better_terrain_*, dialogic_*, quest_*) require the Godot editor running with the godot_mcp_extended addon enabled; call refresh_tools after starting it.
+- Tiles: tileset_* edits TileSet resources, tilemap_* draws tiles on TileMapLayer nodes of the open scene, autotile_* paints with Godot terrains and better_terrain_* drives the Better Terrain addon.
 - Addon suites unlock automatically: detect_addons reports which are installed (better_terrain, dialogic, quest_weaver).
 - Runtime tools (runtime_*) control the running game: runtime_install once, then start the game and activate the "runtime" group with discover_tools.`
 

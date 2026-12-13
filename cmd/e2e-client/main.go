@@ -1,6 +1,6 @@
 // e2e_client: client de prueba del puente (WebSocket JSON-RPC) del addon.
 // Uso: go run ./scripts/e2e <registry_dir> <project_path> <comando> [json_params]
-// Comandos: ping | tools.list | classinfo:<Class> | call:<method> '[{...}]'
+// Comandos: ping | tools.list | refresh | classinfo:<Class> | call:<method> '[{...}]'
 package main
 
 import (
@@ -86,6 +86,8 @@ func main() {
 	payload := params
 	switch {
 	case cmd == "ping":
+		payload = nil
+	case cmd == "refresh":
 		payload = nil
 	case cmd == "tools.list":
 		payload = map[string]any{"include_schema": true}
