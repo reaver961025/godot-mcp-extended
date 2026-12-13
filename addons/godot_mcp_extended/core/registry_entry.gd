@@ -47,6 +47,17 @@ static func project_key() -> String:
 	return path
 
 
+## Entries read back from JSON carry floats (GDScript parses every number as
+## float and a re-written entry would become "pid": 5833.0, which the Go
+## server cannot parse), so normalize the numeric fields before writing.
+static func _normalize(entries: Array) -> void:
+	for e in entries:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		for key in ["port", "pid", "started_at"]:
+			e[key] = int(e.get(key, 0))
+
+
 ## Write (or refresh) the registry entry for this editor instance and the
 ## token file. Returns the absolute token path.
 static func publish(port: int, token: String) -> String:
@@ -78,6 +89,7 @@ static func publish(port: int, token: String) -> String:
 					entries.append(e)
 	entries.append(entry)
 	entries.sort_custom(func(a, b) -> bool: return int(a.get("started_at", 0)) < int(b.get("started_at", 0)))
+	_normalize(entries)
 
 	var out := FileAccess.open(projects_path(), FileAccess.WRITE)
 	if out != null:
@@ -98,6 +110,7 @@ static func unpublish() -> void:
 	for e in parsed:
 		if typeof(e) == TYPE_DICTIONARY and int(e.get("pid", -1)) != pid:
 			entries.append(e)
+	_normalize(entries)
 	var out := FileAccess.open(projects_path(), FileAccess.WRITE)
 	if out != null:
 		out.store_string(JSON.stringify(entries, "\t"))

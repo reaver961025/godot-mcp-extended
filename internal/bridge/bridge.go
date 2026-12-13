@@ -324,7 +324,7 @@ type RegistryEntry struct {
 	ProjectPath  string `json:"project_path"`
 	Port         int    `json:"port"`
 	TokenPath    string `json:"token_path"`
-	PID          int    `json:"pid"`
+	PID          float64 `json:"pid"`
 	StartedAt    int64  `json:"started_at"`
 	GodotVersion string `json:"godot_version,omitempty"`
 }
