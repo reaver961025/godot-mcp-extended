@@ -16,6 +16,16 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 				"properties": {"path": {"type": "string", "description": "Scene path, res://..."}},
 				"required": ["path"],
 			}))
+	registry.add("scene.close", _close_scene,
+		MCPToolOptions.new() \
+			.with_description("Close the current scene tab (or the given open scene). Unsaved changes are saved first when save=true (default); save=false discards them.") \
+			.with_schema({
+				"type": "object",
+				"properties": {
+					"path": {"type": "string", "description": "Open scene to close (default: the active one)"},
+					"save": {"type": "boolean", "default": true},
+				},
+			}))
 	registry.add("scene.save", _save_scene,
 		MCPToolOptions.new() \
 			.with_description("Save the currently open scene.") \
@@ -100,6 +110,29 @@ func _open_scene(params: Dictionary) -> Dictionary:
 		return {"success": false, "error": "scene not found: %s" % path, "code": "NOT_FOUND"}
 	EditorInterface.open_scene_from_path(path)
 	return {"success": true, "path": path}
+
+
+func _close_scene(params: Dictionary) -> Dictionary:
+	var path := String(params.get("path", ""))
+	var current_root := EditorInterface.get_edited_scene_root()
+	var current := current_root.scene_file_path if current_root != null else ""
+	if path == "":
+		path = current
+	if path == "":
+		return {"success": false, "error": "no scene is open", "code": "NO_SCENE"}
+	if not EditorInterface.get_open_scenes().has(path):
+		return {"success": false, "error": "scene is not open: %s (scene.get_changes lists the open ones)" % path, "code": "NOT_FOUND"}
+	var saved := false
+	# close_scene() discards pending changes, so save them first when asked.
+	if bool(params.get("save", true)) and EditorInterface.get_unsaved_scenes().has(path):
+		if path != current:
+			EditorInterface.open_scene_from_path(path)  # focus the tab before saving
+		EditorInterface.save_scene()
+		saved = true
+	if path != current:
+		EditorInterface.open_scene_from_path(path)  # close_scene() works on the active tab only
+	EditorInterface.close_scene()
+	return {"success": true, "closed": path, "saved": saved}
 
 
 func _save_scene(_params: Dictionary) -> Dictionary:

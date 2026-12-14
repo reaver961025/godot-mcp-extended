@@ -92,6 +92,9 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 	registry.add("tilemap.paint_pattern", _paint_pattern, live.call("Place a group of tiles at once: pattern = [{x, y, source_id, atlas_x, atlas_y, alternative}] with x, y relative to each other, placed with its top-left cell at x, y.")
 		.with_schema({"type": "object", "properties": {"node": NODE, "x": {"type": "integer"}, "y": {"type": "integer"},
 			"pattern": {"type": "array", "items": CELL}}, "required": ["node", "x", "y", "pattern"]}))
+	registry.add("tilemap.pattern_place", _pattern_place, live.call("Stamp a pattern saved in the layer's TileSet (see tileset.pattern_add): pattern index (or -1 = last) placed with its top-left cell at x, y.")
+		.with_schema({"type": "object", "properties": {"node": NODE, "x": {"type": "integer"}, "y": {"type": "integer"},
+			"pattern": {"type": "integer", "description": "pattern index in the layer's TileSet (tileset.patterns_list); -1 = the last one"}}, "required": ["node", "x", "y"]}))
 	registry.add("tilemap.erase_cells", _erase_cells, live.call("Empty a list of cells: cells = [[x, y], ...].")
 		.with_schema({"type": "object", "properties": {"node": NODE, "cells": {"type": "array"}}, "required": ["node", "cells"]}))
 	registry.add("tilemap.erase_rect", _erase_rect, live.call("Empty every cell of a rectangle: rect = {x, y, w, h}.")
@@ -629,6 +632,34 @@ func _paint_pattern(params: Dictionary) -> Dictionary:
 		pattern.set_cell((item[0] as Vector2i) - min, item[1]["source_id"], item[1]["atlas"], item[1]["alt"])
 	layer.set_pattern((origin["value"] as Vector2i) + min, pattern)
 	return _painted(layer, parsed.size())
+
+
+func _pattern_place(params: Dictionary) -> Dictionary:
+	var l := _layer_with_tileset(params)
+	if not l["ok"]:
+		return l
+	var layer: TileMapLayer = l["node"]
+	var ts: TileSet = l["tileset"]
+	var count := ts.get_patterns_count()
+	if count == 0:
+		return _fail("NOT_FOUND", "the layer's TileSet has no patterns: save one with tileset.pattern_add first")
+	var index := int(params.get("pattern", -1))
+	if index < 0:
+		index = count + index  # -1 = the last one, -2 = the one before...
+	if index < 0 or index >= count:
+		return _fail("NOT_FOUND", "pattern index must be between 0 and %d (the TileSet has %d patterns)" % [count - 1, count])
+	var origin := _coords(params)
+	if not origin["ok"]:
+		return _bad(origin)
+	var pattern: TileMapPattern = ts.get_pattern(index)
+	var cells := pattern.get_used_cells()
+	# TileMapPattern origins can be anywhere; normalize so the stamp's
+	# top-left used cell lands exactly on x, y (same rule as paint_pattern).
+	var min: Vector2i = cells[0]
+	for cell in cells:
+		min = Vector2i(mini(min.x, (cell as Vector2i).x), mini(min.y, (cell as Vector2i).y))
+	layer.set_pattern((origin["value"] as Vector2i) + min, pattern)
+	return _painted(layer, cells.size())
 
 
 func _erase_cells(params: Dictionary) -> Dictionary:

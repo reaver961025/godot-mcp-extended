@@ -29,6 +29,10 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 			"path": {"type": "string"}, "key": {"type": "string"},
 			"values": {"type": "object", "description": "{locale: text}"}},
 			"required": ["path", "key"]}))
+	registry.add("translation.remove_key", _remove_key, g.call("Remove a row (key and its translations) from a CSV table.").mark_destructive()
+		.with_schema({"type": "object", "properties": {
+			"path": {"type": "string"}, "key": {"type": "string"}},
+			"required": ["path", "key"]}))
 	registry.add("translation.write", _write, g.call("Write a full CSV table (replaces rows): rows is [{\"key\":..,\"values\":{locale: text}}].")
 		.with_schema({"type": "object", "properties": {
 			"path": {"type": "string"}, "rows": {"type": "array", "items": {"type": "object"}}},
@@ -189,6 +193,31 @@ func _write(params: Dictionary) -> Dictionary:
 	if e != OK:
 		return MCPDataUtil.err("WRITE_FAILED", "cannot write: %s" % path)
 	return MCPDataUtil.ok({"path": path, "rows": params.get("rows", []).size()})
+
+
+func _remove_key(params: Dictionary) -> Dictionary:
+	var path := String(params.get("path", ""))
+	if not FileAccess.file_exists(path):
+		return MCPDataUtil.err("NOT_FOUND", "translation table not found: %s" % path)
+	var key := String(params.get("key", ""))
+	if key.is_empty():
+		return MCPDataUtil.err("INVALID_PARAMS", "key is empty")
+	var csv := _read_csv(path)
+	var headers: Array = csv.get("headers", [])
+	if headers.is_empty():
+		return MCPDataUtil.err("INVALID_RESOURCE", "CSV table has no header row")
+	var rows: Dictionary = csv.get("rows", {})
+	if not rows.has(key):
+		return MCPDataUtil.err("NOT_FOUND", "key not present: %s (translation.read lists them)" % key)
+	var removed: Dictionary = rows[key]
+	rows.erase(key)
+	var out_rows := []
+	for k in rows:
+		out_rows.append({"key": k, "values": rows[k]})
+	var e := _write_csv(path, headers, out_rows)
+	if e != OK:
+		return MCPDataUtil.err("WRITE_FAILED", "cannot write: %s" % path)
+	return MCPDataUtil.ok({"path": path, "removed": key, "values": removed, "rows": out_rows.size()})
 
 
 func _create_po(params: Dictionary) -> Dictionary:

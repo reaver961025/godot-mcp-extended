@@ -110,7 +110,7 @@ Then in your client call `get_status` — it should report the bridge as connect
 
 ---
 
-## Tool reference — all 295 tools
+## Tool reference — all 299 tools
 
 Tools are grouped by layer. **Meta and file tools never need the editor.** **Editor tools** appear automatically while the editor is connected. **Engine, extension and runtime tools** live in on-demand groups that must be activated first. Names use `_` on the wire (e.g. the addon registers `node.create`, your client sees `node_create`).
 
@@ -138,7 +138,7 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 
 ### Editor tools (51) — visible while the editor is connected
 
-**Scenes (10)**
+**Scenes (11)**
 
 | Tool | Description |
 | --- | --- |
@@ -152,6 +152,7 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `scene_instantiate(scene_path, parent?, name?)` | Instantiate a PackedScene into the currently open scene. |
 | `scene_set_main_scene(path)` | Set the project main scene. |
 | `scene_get_changes()` | Report open scenes, unsaved changes and the playing state. |
+| `scene_close(path?, save?)` | Close the current (or given) scene tab. Saves first when save=true (default); save=false discards changes. |
 
 **Nodes (14)**
 
@@ -182,18 +183,13 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `script_list(dir?)` | List GDScript files under a directory. |
 | `script_run_snippet(code)` | Evaluate a short GDScript expression in the editor context (an `EditorInterface` binding is in scope). |
 
-**Editor (15)**
+**Editor (10)**
 
 | Tool | Description |
 | --- | --- |
 | `editor_get_info()` | Godot version, project path, playing state, open scene. |
 | `editor_refresh_filesystem()` | Trigger a filesystem rescan (after adding files externally). |
-| `editor_get_setting(key)` | Read a project setting. |
-| `editor_set_setting(key, value)` | Write a project setting and save `project.godot`. String values are parsed with `str_to_var`, so pass e.g. `Vector2(10, 5)` for typed values. |
-| `editor_list_autoloads()` | List autoload singletons. |
-| `editor_add_autoload(name, path)` | Register an autoload singleton. |
-| `editor_remove_autoload(name)` | Remove an autoload singleton. Destructive. |
-| `editor_screenshot(output_path?)` | Capture the editor viewport as PNG (base64, optionally saved to `res://`). |
+| `editor_screenshot(view?, output_path?)` | Capture the editor viewport as PNG (base64, optionally saved to `res://`). view: `"2d"` (default) or `"3d"` picks the main screen first. |
 | `editor_get_class_info(class_name)` | ClassDB introspection: methods, properties, signals, inheritance. |
 | `editor_undo()` | Undo the last action tracked by the editor undo history. |
 | `editor_redo()` | Redo the last undone action. |
@@ -202,14 +198,18 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `editor_set_selection(nodes)` | Select nodes in the editor (replaces the selection). |
 | `editor_reload_scene()` | Reload the open scene from disk, discarding unsaved changes. |
 
-**Project (5)**
+**Project (10)**
 
 | Tool | Description |
 | --- | --- |
 | `project_get_input_map()` | List the project input map: actions, deadzones and bound events. |
 | `project_add_input_action(action, event)` | Add an input action (key/mouse/joypad) and save `project.godot` in native format. |
 | `project_remove_input_action(action)` | Remove an input action. Destructive. |
-| `project_read_export_presets()` | Read `export_presets.cfg`: preset names, platforms and options. |
+| `project_get_setting(key)` | Read a project setting. |
+| `project_set_setting(key, value)` | Write a project setting and save `project.godot`. String values are parsed with `str_to_var`, so pass e.g. `Vector2(10, 5)` for typed values. |
+| `project_list_autoloads()` | List autoload singletons. |
+| `project_add_autoload(name, path)` | Register an autoload singleton. |
+| `project_remove_autoload(name)` | Remove an autoload singleton. Destructive. |
 | `project_find_missing_resources(dir?)` | Scan `.tscn`/`.tres`/`.gd` for `res://` references that point to missing files. |
 
 **Runtime agent (2)**
@@ -219,17 +219,21 @@ Tools are grouped by layer. **Meta and file tools never need the editor.** **Edi
 | `runtime_agent_install()` | Add the `GodotMCPRuntime` autoload (the agent ships inside the addon). One-time bootstrap. |
 | `runtime_agent_uninstall()` | Remove the autoload. Destructive. |
 
-### Engine tool groups (185) — on-demand
+### Renames in 1.5.0 (old names still answer as hidden aliases)
+
+Project settings and autoloads are project configuration, so they moved from `editor_*` to `project_*`: `editor_get_setting` → `project_get_setting`, `editor_set_setting` → `project_set_setting`, `editor_list_autoloads` → `project_list_autoloads`, `editor_add_autoload` → `project_add_autoload`, `editor_remove_autoload` → `project_remove_autoload`. `debugger_video_memory` folded into `debugger_performance` (it already returned both video-memory numbers). `project_read_export_presets` is now `engine_presets` (same file, plus `script_export_mode`). The old names keep dispatching — they are just hidden from the catalog — so existing prompts do not break.
+
+### Engine tool groups (175) — on-demand
 
 Only the tools above are visible at startup. Engine tools live in groups that the model (or you) activates with `discover_tools` when needed — this keeps the tool list small and relevant. Engine groups need no third-party addon:
 
 ```
 > discover_tools {"request": ["dialogic"]}      (editor not running in this example)
 Groups: 24
-- animation (8 tools) [inactive] — keywords: animation, anim, keyframe, track, tween
-- audio (6 tools) [inactive] — keywords: audio, bus, sound, volume, effect, mixer
+- animation (9 tools) [inactive] — keywords: animation, anim, keyframe, track, tween
+- audio (7 tools) [inactive] — keywords: audio, bus, sound, volume, effect, mixer
 - better_terrain (25 tools) [inactive] — keywords: better terrain, terrain, autotile, peering, symmetry, tilemap, tiles
-- debugger (3 tools) [inactive] — keywords: debug, debugger, performance, fps, memory, video, monitor, profiler
+- debugger (2 tools) [inactive] — keywords: debug, debugger, performance, fps, memory, video, monitor, profiler
 - dialogic (11 tools) [active] — keywords: dialogue, dialog, conversation, vn...
 - diff (4 tools) [inactive] — keywords: diff, compare, changes, delta, version, scene, resource, text
 - domain (10 tools) [inactive] — keywords: domain, curve, gradient, path, skeleton, multimesh, probe, noise, fastnoiselite
@@ -238,14 +242,14 @@ Groups: 24
 - import (3 tools) [inactive] — keywords: import, importer, options, texture, sidecar, reimport, flags
 - logs (4 tools) [inactive] — keywords: logs, log, output, console, print, errors, tail, user, debug
 - navigation (4 tools) [inactive] — keywords: navigation, navmesh, nav, region, polygon, agent, pathfinding
-- physics (8 tools) [inactive] — keywords: physics, joint, pin, hinge, spring, groove, friction, bounce, collision, layer, polygon
+- physics (9 tools) [inactive] — keywords: physics, joint, pin, hinge, spring, groove, friction, bounce, collision, layer, polygon
 - quest_weaver (11 tools) [inactive] — keywords: quest, objective, mission, task, rpg
 - resources (6 tools) [inactive] — keywords: resource, material, theme, tres, curve, gradient
 - runtime (14 tools) [inactive] — keywords: runtime, game, playing, input, pause, screenshot, debug
 - shader (7 tools) [inactive] — keywords: shader, gdshader, shaderinc, fragment, vertex, light, uniform, spatial, canvas_item
 - shader_graph (8 tools) [inactive] — keywords: visualshader, shader, graph, node, connect, vshader, visual
-- tilemap (5 tools) [inactive] — keywords: tilemap, tileset, tiles, layer, cells, atlas, grid
-- translation (8 tools) [inactive] — keywords: translation, locale, csv, po, i18n, gettext, localization, language
+- tilemap (21 tools) [inactive] — keywords: tilemap, tileset, tiles, layer, cells, atlas, grid
+- translation (9 tools) [inactive] — keywords: translation, locale, csv, po, i18n, gettext, localization, language
 - uid (4 tools) [inactive] — keywords: uid, unique, id, resource, uid_file, sidecar, missing
 - utility (7 tools) [inactive] — keywords: utility, texture, atlas, stylebox, signals, gdextension, csproj, csharp
 - autotile (18 tools) [inactive] — keywords: autotile, terrain, peering, bits, paint, connect
@@ -257,7 +261,7 @@ Visible tools now: 23 (12 base + 11 dialogic; with the editor connected, 74)
 
 Activation emits `tools/list_changed`, so supporting clients update their tool list live. `{"request": [], "reset": true}` deactivates everything. `detect_addons` tells the model which third-party addons (extensions) are actually installed in the project.
 
-**`animation` group (8)** — engine-native, no addon required
+**`animation` group (9)** — engine-native, no addon required
 
 | Tool | Description |
 | --- | --- |
@@ -266,11 +270,12 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `animation_create(player_path, animation, library?, length?, loop?)` | Create an empty animation in a library (default library when omitted). |
 | `animation_add_track(player_path, animation, track_type, node_path, property?)` | Add a track: value, position_3d, rotation_3d, scale_3d, blend_shape, method, bezier, audio or animation. |
 | `animation_set_keyframe(player_path, animation, track_index, time, value?/method?)` | Insert a keyframe (value tracks take `value`, method tracks take `method` + `args`). |
+| `animation_remove_keyframe(player_path, animation, track_index, key_index?/time?)` | Remove one keyframe of a track: by key index, or the key at a given time (±0.001s). Destructive. |
 | `animation_remove_track(player_path, animation, track_index)` | Remove a track and its keys. Destructive. |
 | `animation_set_param(player_path, animation, length?, loop_mode?, step?)` | Update animation settings (loop_mode: 0=none, 1=linear, 2=pingpong). |
 | `animation_remove(player_path, animation)` | Remove an animation from its library. Destructive. |
 
-**`audio` group (6)** — engine-native, no addon required
+**`audio` group (7)** — engine-native, no addon required
 
 | Tool | Description |
 | --- | --- |
@@ -279,6 +284,7 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `audio_set_bus(bus, name?, volume_db?, solo?, mute?, bypass_fx?, send?)` | Update a bus (by name or index). |
 | `audio_add_effect(bus, effect)` | Add an audio effect by class name (e.g. `AudioEffectReverb`, `AudioEffectDelay`). |
 | `audio_remove_effect(bus, effect_index)` | Remove an effect from a bus. Destructive. |
+| `audio_remove_bus(bus)` | Remove a bus by name or index (buses sending to it are redirected to Master; Master cannot be removed). Destructive. |
 | `audio_save_layout(path?)` | Persist the current bus layout to `default_bus_layout.tres`. |
 
 **`resources` group (6)** — engine-native, no addon required
@@ -361,7 +367,7 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `navigation_read_mesh(path)` | Read a NavigationMesh/NavigationPolygon: vertices, polygons. |
 | `navigation_create_mesh(path, dimension, vertices, polygons)` | Create a navmesh resource from vertex/index lists. |
 
-**`translation` group (8)** — i18n
+**`translation` group (9)** — i18n
 
 | Tool | Description |
 | --- | --- |
@@ -369,18 +375,20 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `translation_read(path)` | Read a CSV table: keys with every locale column. |
 | `translation_create(path, locales)` | Create a CSV table with a locale header row. |
 | `translation_add_key(path, key, values)` | Add a row to a CSV table. |
+| `translation_remove_key(path, key)` | Remove a row (key and its translations) from a CSV table. Destructive. |
 | `translation_write(path, rows)` | Write a full CSV table (replaces rows). |
 | `translation_create_po(path, csv, locale)` | Create a .po file from a CSV table. |
 | `translation_register(path)` | Register a translation in project.godot. |
 | `translation_unregister(path)` | Remove a translation from project.godot. |
 
-**`physics` group (8)** — joints, physics materials, collision layers, 2D shapes
+**`physics` group (9)** — joints, physics materials, collision layers, 2D shapes
 
 | Tool | Description |
 | --- | --- |
 | `physics_joint_create(class_name, name?, parent?, position?)` | Add a joint node (PinJoint2D, HingeJoint3D...) to the open scene. |
 | `physics_joint_list(scene?)` | List joint nodes across scenes with parameters. |
 | `physics_joint_set_param(scene_node, property, value)` | Set a parameter on a joint in the open scene. |
+| `physics_joint_delete(scene_node)` | Delete a joint node from the open scene. Destructive. |
 | `physics_material_list(dir?)` | List PhysicsMaterial resources. |
 | `physics_material_read(path)` | Read a PhysicsMaterial: friction, bounce, rough, absorbent. |
 | `physics_material_create(path, friction?, bounce?, rough?, absorbent?)` | Create a PhysicsMaterial resource. |
@@ -434,20 +442,19 @@ Activation emits `tools/list_changed`, so supporting clients update their tool l
 | `logs_clear()` | Delete every file under user://logs/. Destructive. |
 | `logs_user_dir()` | Locate the project's user:// data directory. |
 
-**`debugger` group (3)** — editor-process diagnostics
+**`debugger` group (2)** — editor-process diagnostics
 
 | Tool | Description |
 | --- | --- |
-| `debugger_performance()` | FPS, physics/process time, draw calls, nodes, orphans. |
+| `debugger_performance()` | FPS, physics/process time, draw calls, nodes, orphans, video and texture memory. |
 | `debugger_memory()` | Physical/free RAM and static memory of the editor process. |
-| `debugger_video_memory()` | Video memory in use (0 in headless runs). |
 
 **`engine` group (3)** — engine info and export
 
 | Tool | Description |
 | --- | --- |
 | `engine_info()` | Version, build, features, executable and project paths. |
-| `engine_presets()` | List export presets: names, platforms, targets. |
+| `engine_presets()` | List export presets: names, platforms, targets and script export mode. |
 | `engine_export(preset, output_path?, debug?)` | Export via a headless process (needs export templates). |
 
 ### Runtime tools (14) — on-demand group "runtime"
@@ -522,7 +529,7 @@ The tile tools are split into four groups, one per job, so each one stays small 
 | `pattern_add()` | Save a pattern in a TileSet: cells as [{x, y, source_id, atlas_x, atlas_y, alternative}]. |
 | `pattern_remove()` | Remove a pattern from a TileSet by index. |
 
-#### tilemap (20 tools)
+#### tilemap (21 tools)
 
 | Tool | Description |
 | --- | --- |
@@ -542,6 +549,7 @@ The tile tools are split into four groups, one per job, so each one stays small 
 | `paint_rect()` | Fill a rectangle of cells with one tile: rect = {x, y, w, h} or x, y, w, h. |
 | `paint_line()` | Draw a straight line of cells between two cells with one tile: from = [x, y], to = [x, y]. |
 | `paint_pattern()` | Place a group of tiles at once: pattern = [{x, y, source_id, atlas_x, atlas_y, alternative}] with x, y relative to each other, placed with its top-left cell at x, y. |
+| `pattern_place()` | Stamp a pattern saved in the layer's TileSet (see `tileset.pattern_add`): pattern index (or -1 = last) placed with its top-left cell at x, y. |
 | `erase_cells()` | Empty a list of cells: cells = [[x, y], ...]. |
 | `erase_rect()` | Empty every cell of a rectangle: rect = {x, y, w, h}. |
 | `replace_tile()` | Replace every cell holding one tile with another (used to swap a tile for its variant); omit from.alternative or from.atlas_x/atlas_y to match any. |

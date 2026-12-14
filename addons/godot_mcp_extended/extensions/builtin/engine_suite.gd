@@ -22,8 +22,11 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 			"output_path": {"type": "string", "description": "Where to write the exported file (empty = editor default)"},
 			"debug": {"type": "boolean", "default": true}},
 			"required": ["preset"]}))
-	registry.add("engine.presets", _presets, g.call("List export presets: names, platforms and targets from export_presets.cfg.").mark_read_only()
+	registry.add("engine.presets", _presets, g.call("List export presets: names, platforms, targets and script export mode from export_presets.cfg (same data as project.read_export_presets plus script_export_mode).").mark_read_only()
 		.with_schema({"type": "object", "properties": {}}))
+	# project.read_export_presets returned the same file with fewer fields;
+	# it now answers as an alias of engine.presets.
+	registry.add_alias("project.read_export_presets", "engine.presets")
 
 
 func _info(_params: Dictionary) -> Dictionary:

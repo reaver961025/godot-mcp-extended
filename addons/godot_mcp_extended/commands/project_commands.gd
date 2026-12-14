@@ -40,10 +40,9 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 				"properties": {"action": {"type": "string"}},
 				"required": ["action"],
 			}))
-	registry.add("project.read_export_presets", _read_export_presets,
-		MCPToolOptions.new() \
-			.with_description("Read export_presets.cfg: preset names, platforms and their options.") \
-			.mark_read_only())
+	# project.read_export_presets moved to engine.presets in 1.5.0 (same
+	# file, richer fields); the engine suite registers the old name as an
+	# alias once its tool exists.
 	registry.add("project.find_missing_resources", _find_missing_resources,
 		MCPToolOptions.new() \
 			.with_description("Scan .tscn/.tres/.gd text for res:// references that point to missing files.") \
@@ -173,28 +172,6 @@ func _remove_input_action(params: Dictionary) -> Dictionary:
 	if InputMap.has_action(action):
 		InputMap.erase_action(action)
 	return {"success": true, "removed": action}
-
-
-func _read_export_presets(_params: Dictionary) -> Dictionary:
-	var path := "res://export_presets.cfg"
-	if not FileAccess.file_exists(path):
-		return {"success": false,
-			"error": "no export_presets.cfg in this project",
-			"code": "NOT_FOUND",
-			"hint": "create presets in Project > Export"}
-	var cfg := ConfigFile.new()
-	var err := cfg.load(path)
-	if err != OK:
-		return {"success": false, "error": "cannot parse export_presets.cfg (code %d)" % err, "code": "PARSE_FAILED"}
-	var presets := []
-	for section in cfg.get_sections():
-		presets.append({
-			"name": cfg.get_value(section, "name", ""),
-			"platform": cfg.get_value(section, "platform", ""),
-			"export_path": cfg.get_value(section, "export_path", ""),
-			"option_count": cfg.get_section_keys(section).size(),
-		})
-	return {"success": true, "presets": presets}
 
 
 func _find_missing_resources(params: Dictionary) -> Dictionary:

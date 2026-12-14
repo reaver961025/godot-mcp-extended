@@ -13,16 +13,19 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 		MCPToolOptions.new() \
 			.with_description("Trigger a filesystem rescan (after adding files externally).") \
 			.mark_idempotent())
-	registry.add("editor.get_setting", _get_setting,
+	# Project settings and autoloads are project configuration, not editor
+	# state: they live under project.* since 1.5.0. The editor.* names keep
+	# answering (hidden from the catalog) so old prompts do not break.
+	registry.add("project.get_setting", _get_setting,
 		MCPToolOptions.new() \
-			.with_description("Read a project setting.") \
+			.with_description("Read a project setting (ProjectSettings).") \
 			.mark_read_only() \
 			.with_schema({
 				"type": "object",
 				"properties": {"key": {"type": "string"}},
 				"required": ["key"],
 			}))
-	registry.add("editor.set_setting", _set_setting,
+	registry.add("project.set_setting", _set_setting,
 		MCPToolOptions.new() \
 			.with_description("Write a project setting and save project.godot. String values are parsed with str_to_var, so pass e.g. `Vector2(10, 5)` or `\"hello\"` for typed values.") \
 			.with_schema({
@@ -30,11 +33,11 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 				"properties": {"key": {"type": "string"}, "value": {}},
 				"required": ["key", "value"],
 			}))
-	registry.add("editor.list_autoloads", _list_autoloads,
+	registry.add("project.list_autoloads", _list_autoloads,
 		MCPToolOptions.new() \
 			.with_description("List autoload singletons.") \
 			.mark_read_only())
-	registry.add("editor.add_autoload", _add_autoload,
+	registry.add("project.add_autoload", _add_autoload,
 		MCPToolOptions.new() \
 			.with_description("Register an autoload singleton.") \
 			.with_schema({
@@ -42,7 +45,7 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 				"properties": {"name": {"type": "string"}, "path": {"type": "string"}},
 				"required": ["name", "path"],
 			}))
-	registry.add("editor.remove_autoload", _remove_autoload,
+	registry.add("project.remove_autoload", _remove_autoload,
 		MCPToolOptions.new() \
 			.with_description("Remove an autoload singleton.") \
 			.mark_destructive() \
@@ -53,11 +56,14 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 			}))
 	registry.add("editor.screenshot", _screenshot,
 		MCPToolOptions.new() \
-			.with_description("Capture the editor viewport as PNG (base64).") \
+			.with_description("Capture the editor viewport as PNG (base64). view: \"2d\" or \"3d\" (default: \"2d\") — picks the main screen before capturing.") \
 			.mark_read_only() \
 			.with_schema({
 				"type": "object",
-				"properties": {"output_path": {"type": "string", "description": "Optional res:// path to also save the PNG"}},
+				"properties": {
+					"view": {"type": "string", "enum": ["2d", "3d"], "default": "2d", "description": "Main screen to capture"},
+					"output_path": {"type": "string", "description": "Optional res:// path to also save the PNG"},
+				},
 			}))
 	registry.add("editor.get_class_info", _class_info,
 		MCPToolOptions.new() \
@@ -100,6 +106,14 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 		MCPToolOptions.new() \
 			.with_description("Reload the currently open scene from disk, discarding unsaved changes.") \
 			.mark_destructive())
+
+	# Pre-1.5.0 names for the tools moved to project.*; hidden from the
+	# catalog but still dispatched, so existing prompts keep working.
+	registry.add_alias("editor.get_setting", "project.get_setting")
+	registry.add_alias("editor.set_setting", "project.set_setting")
+	registry.add_alias("editor.list_autoloads", "project.list_autoloads")
+	registry.add_alias("editor.add_autoload", "project.add_autoload")
+	registry.add_alias("editor.remove_autoload", "project.remove_autoload")
 
 
 func _undo(_params: Dictionary) -> Dictionary:
@@ -237,6 +251,13 @@ func _remove_autoload(params: Dictionary) -> Dictionary:
 
 
 func _screenshot(params: Dictionary) -> Dictionary:
+	# The 2D and 3D screens have separate viewports; capture the one asked
+	# for. The editor only renders the active main screen, so switch to it
+	# first (this is what the tilemap screenshot workflow always needed).
+	var view := String(params.get("view", "2d")).to_lower()
+	if view != "2d" and view != "3d":
+		return {"success": false, "error": "view must be \"2d\" or \"3d\"", "code": "INVALID_PARAMS"}
+	EditorInterface.set_main_screen_editor(view)
 	var vp := EditorInterface.get_editor_main_screen().get_viewport()
 	if vp == null:
 		return {"success": false, "error": "viewport unavailable", "code": "EDITOR_VIEWPORT_UNAVAILABLE"}
@@ -244,7 +265,7 @@ func _screenshot(params: Dictionary) -> Dictionary:
 	if img == null:
 		return {"success": false, "error": "no image", "code": "FAILED"}
 	var b64 := Marshalls.raw_to_base64(img.save_png_to_buffer())
-	var out := {"success": true, "image_base64": b64, "mime_type": "image/png"}
+	var out := {"success": true, "image_base64": b64, "mime_type": "image/png", "view": view}
 	if params.has("output_path"):
 		var path := String(params["output_path"])
 		img.save_png(path)

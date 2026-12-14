@@ -21,7 +21,8 @@ func RegisterRuntimeTools(reg *catalog.Registry, hub *runtimehub.Hub, projectPat
 		Name: "runtime",
 		Description: "Control the running game: scene tree, node properties, method calls, " +
 			"signals, input injection, freeze/step, screenshot and GDScript eval. " +
-			"Bootstrap with runtime_install (adds the autoload agent), then start the game.",
+			"Bootstrap with runtime_install (forwards to the editor's runtime_agent.install, " +
+			"which adds the autoload agent), then start the game.",
 		Keywords: []string{"runtime", "game", "playing", "input", "pause", "screenshot", "debug"},
 	})
 

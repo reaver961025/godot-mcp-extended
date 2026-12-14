@@ -16,12 +16,14 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 	var g := func(desc: String) -> MCPToolOptions:
 		return MCPToolOptions.new().with_description(desc).with_group(GROUP, GROUP_DESC, GROUP_KW)
 
-	registry.add("debugger.performance", _performance, g.call("Live performance of the editor process: FPS, physics, draw calls, objects, video memory.").mark_read_only()
+	registry.add("debugger.performance", _performance, g.call("Live performance of the editor process: FPS, physics, draw calls, objects, video and texture memory.").mark_read_only()
 		.with_schema({"type": "object", "properties": {}}))
 	registry.add("debugger.memory", _memory, g.call("Memory of the editor process: physical, free and available RAM from the OS.").mark_read_only()
 		.with_schema({"type": "object", "properties": {}}))
-	registry.add("debugger.video_memory", _video_memory, g.call("Video memory used by the editor process (0 in headless/no-render contexts).").mark_read_only()
-		.with_schema({"type": "object", "properties": {}}))
+	# debugger.video_memory was folded into debugger.performance in 1.5.0
+	# (its two numbers were already part of the performance payload); the
+	# old name still answers for compatibility.
+	registry.add_alias("debugger.video_memory", "debugger.performance")
 
 
 func _performance(_params: Dictionary) -> Dictionary:
@@ -49,10 +51,3 @@ func _memory(_params: Dictionary) -> Dictionary:
 		"context": "editor process",
 	})
 
-
-func _video_memory(_params: Dictionary) -> Dictionary:
-	var bytes := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
-	return MCPDataUtil.ok({
-		"video_memory_mb": roundf(bytes / 1048576.0 * 10) / 10.0,
-		"note": "0 is expected in headless runs (dummy renderer)",
-	})

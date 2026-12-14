@@ -39,6 +39,13 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 			"track_index": {"type": "integer"}, "time": {"type": "number"},
 			"value": {}, "method": {"type": "string"}, "args": {"type": "array"}},
 			"required": ["player_path", "animation", "track_index", "time"]}))
+	registry.add("animation.remove_keyframe", _remove_keyframe, g.call("Remove one keyframe of a track: by key index, or every key at a given time (the closest key within 0.001s).").mark_destructive()
+		.with_schema({"type": "object", "properties": {
+			"player_path": {"type": "string"}, "animation": {"type": "string"},
+			"track_index": {"type": "integer"},
+			"key_index": {"type": "integer", "description": "key position in the track (0..keys-1)"},
+			"time": {"type": "number", "description": "alternative to key_index: remove the key at this time"}},
+			"required": ["player_path", "animation", "track_index"]}))
 	registry.add("animation.remove_track", _remove_track, g.call("Remove a track (and its keys) from an animation.").mark_destructive()
 		.with_schema({"type": "object", "properties": {"player_path": {"type": "string"}, "animation": {"type": "string"}, "track_index": {"type": "integer"}}, "required": ["player_path", "animation", "track_index"]}))
 	registry.add("animation.set_param", _set_param, g.call("Update animation settings: length (seconds), loop_mode (0=none, 1=linear, 2=pingpong), step (snap interval).")
@@ -269,6 +276,42 @@ func _remove_track(params: Dictionary) -> Dictionary:
 	anim.remove_track(index)
 	_mark()
 	return {"success": true}
+
+
+func _remove_keyframe(params: Dictionary) -> Dictionary:
+	var ctx := _player(params)
+	if ctx.is_empty():
+		return {"success": false, "error": "AnimationPlayer not found in open scene", "code": "NOT_FOUND"}
+	var player: AnimationPlayer = ctx["player"]
+	var name := String(params.get("animation", ""))
+	if not player.has_animation(name):
+		return {"success": false, "error": "animation not found: %s" % name, "code": "NOT_FOUND"}
+	var anim := player.get_animation(name)
+	var index := int(params.get("track_index", -1))
+	if index < 0 or index >= anim.get_track_count():
+		return {"success": false, "error": "track index out of range", "code": "INVALID_PARAMS"}
+	var count := anim.track_get_key_count(index)
+	if count == 0:
+		return {"success": false, "error": "the track has no keyframes", "code": "INVALID_PARAMS"}
+	var key_index := -1
+	if params.has("key_index") and MCPDataUtil._is_num(params["key_index"]):
+		key_index = int(params["key_index"])
+		if key_index < 0 or key_index >= count:
+			return {"success": false, "error": "key_index must be between 0 and %d (the track has %d keys)" % [count - 1, count], "code": "INVALID_PARAMS"}
+	elif MCPDataUtil._is_num(params.get("time")):
+		var wanted := float(params["time"])
+		for k in count:
+			if absf(anim.track_get_key_time(index, k) - wanted) <= 0.001:
+				key_index = k
+				break
+		if key_index < 0:
+			return {"success": false, "error": "the track has no keyframe at time %s (animation.read lists them)" % String(params["time"]), "code": "NOT_FOUND"}
+	else:
+		return {"success": false, "error": "pass key_index or time", "code": "INVALID_PARAMS"}
+	var at := anim.track_get_key_time(index, key_index)
+	anim.track_remove_key(index, key_index)
+	_mark()
+	return {"success": true, "track_index": index, "removed_time": at, "keys": anim.track_get_key_count(index)}
 
 
 func _set_param(params: Dictionary) -> Dictionary:

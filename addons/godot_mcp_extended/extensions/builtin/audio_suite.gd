@@ -34,6 +34,10 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 		.with_schema({"type": "object", "properties": {
 			"bus": {"type": "string"}, "effect_index": {"type": "integer"}},
 			"required": ["bus", "effect_index"]}))
+	registry.add("audio.remove_bus", _remove_bus, g.call("Remove an audio bus by name or index. Other buses sending to it are redirected to Master; the Master bus cannot be removed. Remember audio.save_layout to persist.")
+		.mark_destructive().with_schema({"type": "object", "properties": {
+			"bus": {"type": "string", "description": "Bus name or index"}},
+			"required": ["bus"]}))
 	registry.add("audio.save_layout", _save_layout, g.call("Persist the current bus layout to default_bus_layout.tres (referenced from project settings).")
 		.with_schema({"type": "object", "properties": {"path": {"type": "string", "default": "res://default_bus_layout.tres"}}}))
 
@@ -128,6 +132,25 @@ func _remove_effect(params: Dictionary) -> Dictionary:
 		return {"success": false, "error": "effect index out of range", "code": "INVALID_PARAMS"}
 	AudioServer.remove_bus_effect(index, fx_index)
 	return {"success": true, "bus": AudioServer.get_bus_name(index), "effects": _effects_summary(index)}
+
+
+func _remove_bus(params: Dictionary) -> Dictionary:
+	var index := _bus_index(params)
+	if index < 0 or index >= AudioServer.get_bus_count():
+		return {"success": false, "error": "bus not found: %s" % String(params.get("bus", "")), "code": "NOT_FOUND"}
+	if index == 0:
+		return {"success": false, "error": "the Master bus cannot be removed", "code": "INVALID_PARAMS"}
+	var bus_name := AudioServer.get_bus_name(index)
+	# Buses sending to the removed one would point at a dead bus; Godot does
+	# not rewrite their send, so redirect them to Master before removing.
+	var redirected: Array = []
+	for i in AudioServer.get_bus_count():
+		if i != index and AudioServer.get_bus_send(i) == bus_name:
+			AudioServer.set_bus_send(i, "Master")
+			redirected.append(AudioServer.get_bus_name(i))
+	AudioServer.remove_bus(index)
+	return {"success": true, "removed": bus_name, "redirected_to_master": redirected,
+		"buses": AudioServer.get_bus_count()}
 
 
 func _save_layout(params: Dictionary) -> Dictionary:

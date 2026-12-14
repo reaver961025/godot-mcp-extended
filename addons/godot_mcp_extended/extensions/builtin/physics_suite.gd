@@ -30,6 +30,10 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 			"scene_node": {"type": "string", "description": "\"scene.tscn:Node/Path\""},
 			"property": {"type": "string"}, "value": {}},
 			"required": ["scene_node", "property"]}))
+	registry.add("physics.joint_delete", _joint_delete, g.call("Delete a joint node from the open scene.")
+		.mark_destructive().with_schema({"type": "object", "properties": {
+			"scene_node": {"type": "string", "description": "joint node path in the open scene (\"Node/Path\")"}},
+			"required": ["scene_node"]}))
 	registry.add("physics.material_list", _material_list, g.call("List PhysicsMaterial resources (.tres) with friction and bounce.").mark_read_only()
 		.with_schema({"type": "object", "properties": {"dir": {"type": "string", "default": "res://"}}}))
 	registry.add("physics.material_read", _material_read, g.call("Read a PhysicsMaterial resource: friction, bounce, rough, absorbent.").mark_read_only()
@@ -153,6 +157,24 @@ func _joint_set_param(params: Dictionary) -> Dictionary:
 	node.set(prop, MCPDataUtil.decode(params.get("value")))
 	return MCPDataUtil.ok({"node": ref["node"], "property": prop,
 		"value": MCPDataUtil.encode(node.get(prop))})
+
+
+func _joint_delete(params: Dictionary) -> Dictionary:
+	var ref := _scene_node_ref(String(params.get("scene_node", "")))
+	if ref["scene"] != "":
+		return MCPDataUtil.err("INVALID_PARAMS", "joint_delete works on the OPEN scene; pass just the node path")
+	var node := _find_in_edited_scene(ref["node"])
+	if node == null or not (node.is_class("Joint2D") or node.is_class("Joint3D")):
+		return MCPDataUtil.err("NODE_NOT_FOUND", "joint not found in the open scene: %s" % ref["node"])
+	var parent := node.get_parent()
+	if parent == null:
+		return MCPDataUtil.err("INVALID_PARAMS", "the joint is the scene root; delete the scene itself instead")
+	var joint_class: String = node.get_class()
+	parent.remove_child(node)
+	node.queue_free()
+	MCPSceneUtil.mark_unsaved()
+	return MCPDataUtil.ok({"deleted": ref["node"], "class": joint_class,
+		"parent": MCPSceneUtil.relative(parent)})
 
 
 func _material_list(params: Dictionary) -> Dictionary:
