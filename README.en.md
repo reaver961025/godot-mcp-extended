@@ -5,13 +5,21 @@ MCP (Model Context Protocol) server for **Godot 4.7+** that lets AI coding agent
 - **259 tools** in total: 13 that work with the editor closed, 54 editor/history tools, and 192 in **21 on-demand groups** activated with one call.
 - **Minimal always-visible surface**: at boot only the meta, file and history tools are visible; on-demand groups unlock when needed so the tool list stays readable.
 - **Dedicated editor panel**: live agent feed, persistent command log, extension manager (install/enable/disable/remove), undo/redo history, tool documentation, groups/skills manager, runtime monitor and settings.
-- **GDScript extensions and packs**: drop a `.gd` file or install a pack (`addons/<pack>/mcp_extensions/`) and its tools appear in the server — no Go code, no rebuild. The Better Terrain, Dialogic and Nexus Quest Weaver suites now live in the official [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) pack.
+- **GDScript extensions, individually installable**: drop a `.gd` file or install an extension (`addons/<addon>/mcp_extensions/`) and its tools appear in the server — no Go code, no rebuild. Every [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) extension (Better Terrain, Dialogic, Nexus Quest Weaver) is a standalone addon with its own GitHub release, and the **panel marketplace** detects, downloads and installs them on demand.
 - **Full MCP protocol**: negotiates 2024-11-05 → 2026-07-28; official `io.modelcontextprotocol/tasks` and `io.modelcontextprotocol/skills` extensions; form elicitation with an MRTR fallback (`InputRequiredResult`); `ask_user` and `mcp_undo`/`mcp_redo`/`mcp_history` tools.
 - **Secure by default**: the addon listens on loopback with a per-instance token; file operations are sandboxed to the project directory and `.git`/`.godot`/`project.godot` are protected.
 
 > **Migrating 1.5 → 2.0**: the 47 Better Terrain / Dialogic / Quest Weaver tools moved to the [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) pack. Core 2.0 detects them automatically once the pack is installed; `detect_addons` tells you what is missing. Everything else works the same.
 
 > Versión en español: [README.md](README.md)
+
+## What's new in 2.1
+
+| Area | What changes |
+| --- | --- |
+| Panel marketplace | New **Catálogo** (catalog) sub-tab: queries the [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) releases, compares installed vs available versions (from the `mcp_extension.json` manifests) and **installs/updates/uninstalls each extension on demand** — downloads the ZIP, extracts it into `addons/` with a backup, hot-reloads and notifies `tools/list_changed`. |
+| Individual extensions | The pack split into one-by-one installable addons (`mcp_ext_better_terrain`, `mcp_ext_dialogic`, `mcp_ext_quest_weaver`), each with a manifest, `plugin.cfg`, README and its own release (`better_terrain-v1.0.0`, `dialogic-v1.0.0`, `quest_weaver-v1.0.0`, `pack-v1.0.0`). Install only the one you want. |
+| Typed docs | TOOL_REFERENCE now covers the 259 core tools with full parameter tables; the READMEs show typed parameters tool by tool. |
 
 ## What's new in 2.0
 
@@ -80,16 +88,19 @@ MCP: godot-mcp-extended listening on 127.0.0.1:6650
 
 A **Godot MCP** tab appears in the editor's main screen bar (next to 2D/3D/Script): that is the dedicated panel; details below.
 
-### 3. Extension packs (optional)
+### 3. Extensions (optional, one by one)
 
-The third-party addon suites are no longer builtin. Install the official pack when you need them:
+Third-party addon suites are no longer builtin and each one installs separately. The comfortable way is the **panel marketplace**: open **Godot MCP → Catálogo → Actualizar catálogo** and press Instalar on the extension you want (Better Terrain, Dialogic or Nexus Quest Weaver). The panel downloads the release ZIP, extracts it into `addons/`, refreshes the catalog and your MCP clients receive `tools/list_changed`.
+
+Manually, download the extension ZIP from [releases](https://github.com/reaver961025/godot-mcp-extensions/releases) and unpack it at the project root:
 
 ```bash
-git clone https://github.com/reaver961025/godot-mcp-extensions
-cp -r godot-mcp-extensions/addons/godot_mcp_extensions <your-project>/addons/
+curl -L -o /tmp/better_terrain.zip \
+  https://github.com/reaver961025/godot-mcp-extensions/releases/download/better_terrain-v1.0.0/better_terrain-1.0.0.zip
+unzip /tmp/better_terrain.zip -d <your-project>
 ```
 
-…or from the panel (**Extensiones → pack ZIP URL → Descargar**). Use `detect_addons` to check which suites have their addon present, and activate their groups with `discover_tools`.
+Use `detect_addons` to check which addons have their suites present, and activate their groups with `discover_tools`.
 
 ### 4. Point your client at the server
 
@@ -125,6 +136,7 @@ The tab appears next to **2D/3D** and concentrates all MCP bridge controls:
 | **Actividad** | Live feed of every agent call (time, client, tool, duration, OK/ERROR) + usage dashboard: top tools, error rate, average duration, hourly activity. |
 | **Log** | Persistent command log with text filter and export to `user://godot_mcp/logs/`. |
 | **Extensiones** | Installed suites (builtin + packs) with state; double-click to enable/disable (persisted in `res://.godot-mcp/extensions.cfg`); install packs from a ZIP URL or local file; refreshes the catalog and notifies MCP clients. |
+| **Catálogo** | Extension marketplace: lists the godot-mcp-extensions releases with installed vs available version; per-row Instalar / Actualizar / Desinstalar buttons (double-click = install/update); download, guarded extraction with backup and hot catalog reload. |
 | **Historial** | Agent edit journal with per-step **Undo/Redo**, access to the editor's native undo/redo, and a clear button. |
 | **Docs** | Command documentation: every registered tool with description, group, annotations and JSON schema, searchable, with a copyable example. |
 | **Grupos/Skills** | On-demand tool groups with activation state and the **MCP Skills** listing (builtin + project) with contents. |
@@ -203,25 +215,25 @@ Wire names use `_`: the addon registers `tilemap.cell_set` and your client sees 
 
 ### Meta tools (4) — always visible
 
-| Tool | What it does |
-| --- | --- |
-| `search_tools` | Search the catalog by keyword; returns tools with parameters and group. |
-| `discover_tools` | Activate on-demand groups by name or keyword (`{"request": ["tileset"]}`); without `request` lists the available groups. |
-| `refresh_tools` | Hot re-detects GDScript extensions and packs (after adding/editing a suite). |
-| `get_status` | Bridge state: editor connected, visible/registered tools, groups and protocol capabilities. |
+| Tool | What it does | Parámetros con tipos |
+| --- | --- | --- |
+| `search_tools` | Search the catalog by keyword; returns tools with parameters and group. | `query: string`**, `limit: integer` |
+| `discover_tools` | Activate on-demand groups by name or keyword (`{"request": ["tileset"]}`); without `request` lists the available groups. | `request: array de string`, `activate: boolean`, `reset: boolean \| array` |
+| `refresh_tools` | Hot re-detects GDScript extensions and packs (after adding/editing a suite). | — |
+| `get_status` | Bridge state: editor connected, visible/registered tools, groups and protocol capabilities. | — |
 
 ### File tools (8) — no editor needed
 
-| Tool | What it does |
-| --- | --- |
-| `list_project_files` | List project files with a glob filter and limit. |
-| `read_file` | Read a text file from the project (size-limited). |
-| `write_file` | Write a text file (sandboxed to the project; protects `project.godot`, `.godot`, `.git`). |
-| `search_in_project` | grep-style text search with context. |
-| `detect_addons` | Report which addon packs/suites are installed and which groups they unlock. |
-| `get_godot_version` | Detected Godot version (binary or connected editor). |
-| `ask_user` | Ask the human (elicitation / Godot panel / MRTR). |
-| `get_status`… | Meta/status covered above; these fill the no-editor layer. |
+| Tool | What it does | Parámetros con tipos |
+| --- | --- | --- |
+| `list_project_files` | List project files with a glob filter and limit. | `path: string`, `pattern: string`, `recursive: boolean` |
+| `read_file` | Read a text file from the project (size-limited). | `path: string`**, `line_start: integer`, `line_count: integer` |
+| `write_file` | Write a text file (sandboxed to the project; protects `project.godot`, `.godot`, `.git`). | `path: string`**, `content: string`** |
+| `search_in_project` | grep-style text search with context. | `query: string`**, `pattern: string`, `is_regex: boolean`, `max_results: integer` |
+| `detect_addons` | Report which addon packs/suites are installed and which groups they unlock. | — |
+| `get_godot_version` | Detected Godot version (binary or connected editor). | — |
+| `ask_user` | Ask the human (elicitation / Godot panel / MRTR). | `message: string`**, `kind: string`=confirm, `choices: array de string`, `default: cualquier valor`, `title: string`, `target: string`=auto, `description: string` |
+| `get_status`… | Meta/status covered above; these fill the no-editor layer. | — |
 
 ### Editor tools (51) — with the editor connected
 
@@ -241,11 +253,11 @@ Node mutations (`node_*`, `scene_instantiate`) also go through Godot's **EditorU
 
 ### `panel` group (3) — on demand
 
-| Tool | What it does |
-| --- | --- |
-| `panel_elicit` | Internal route for `ask_user` into the panel (button dialog). |
-| `panel_runtime_control` | Start/stop the game from the editor (`run`, `run_scene`, `stop`). |
-| `panel_server_info` | Local bridge state: port, suites, journal, Godot version. |
+| Tool | What it does | Parámetros con tipos |
+| --- | --- | --- |
+| `panel_elicit` | Internal route for `ask_user` into the panel (button dialog). | — |
+| `panel_runtime_control` | Start/stop the game from the editor (`run`, `run_scene`, `stop`). | — |
+| `panel_server_info` | Local bridge state: port, suites, journal, Godot version. | — |
 
 ## Undo/redo of agent edits
 
@@ -338,7 +350,7 @@ The pattern is always the same: `search_tools` finds the tool, `discover_tools` 
 | Symptom | Fix |
 | --- | --- |
 | `no running Godot editor found` | Open the project in Godot with the addon enabled and call `refresh_tools`. |
-| Pack suites missing from the catalog | Check the pack in `addons/godot_mcp_extensions/`, `detect_addons`, and that the suite is not disabled (`res://.godot-mcp/extensions.cfg` / panel). |
+| An extension's suites are missing from the catalog | Install it from the panel (**Catálogo**), check `addons/mcp_ext_*/`, `detect_addons`, and that the suite is not disabled (`res://.godot-mcp/extensions.cfg` / panel). |
 | `unknown tool` for a group tool | Activate the group with `discover_tools` (the reference maps every tool to its group). |
 | Edits missing from the journal | Only calls that touch disk create journal entries; node mutations go through the native history (Ctrl+Z or panel buttons). |
 | `ask_user` returns `input_required` | Your client supports neither elicitation nor the panel: answer by retrying with `requestState` + `inputResponses` (MRTR) or open the editor. |
@@ -363,17 +375,17 @@ internal/clientio         server→client channel (elicitation)
 internal/bridge           editor WebSocket + panel events
 internal/runtimehub       running-game hub
 internal/catalog          catalog with on-demand groups
-addons/godot_mcp_extended/  addon: core, commands, packs, panel, history
+addons/godot_mcp_extended/  addon: core, commands, extensions, panel, history
 skills/                   builtin server skills (SKILL.md)
 ```
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party notice in [NOTICE.md](NOTICE.md). The third-party addon suites pack lives at [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) (MIT).
+MIT — see [LICENSE](LICENSE). Third-party notice in [NOTICE.md](NOTICE.md). The individual third-party addon extensions live at [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) (MIT).
 
 ## Full reference
 
-- [docs/TOOL_REFERENCE.md](docs/TOOL_REFERENCE.md) — parameters for the core's 212 tools, tool by tool.
+- [docs/TOOL_REFERENCE.md](docs/TOOL_REFERENCE.md) — typed parameters for the core's 259 tools, tool by tool.
 - [docs/EXTENDING.md](docs/EXTENDING.md) — writing suites and packs (GDScript).
 - [docs/PROTOCOL.md](docs/PROTOCOL.md) — wire protocol (Go ⇄ addon) and the MCP channel (tasks/skills/elicitation/MRTR).
 - [docs/PANEL.md](docs/PANEL.md) — the editor panel and its events.

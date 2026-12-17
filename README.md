@@ -5,11 +5,19 @@ Servidor MCP (Model Context Protocol) para **Godot 4.7+** que permite a agentes 
 - **259 herramientas** en total: 13 que funcionan con el editor cerrado, 54 del editor y del historial cuando está abierto, y 192 en **21 grupos a demanda** que se activan con una llamada.
 - **Superficie siempre visible mínima**: al arrancar solo se ven las herramientas meta, de archivos y de historial; los grupos a demanda se activan cuando hacen falta para que la lista de herramientas siga siendo legible.
 - **Panel del editor dedicado**: feed en vivo del agente, log de comandos, gestor de extensiones (instalar/habilitar/deshabilitar/eliminar), historial con deshacer/rehacer, documentación de todas las herramientas, gestor de grupos/skills, monitor de runtime y ajustes.
-- **Extensible en GDScript y con packs**: suelta un archivo `.gd` o instala un pack (`addons/<pack>/mcp_extensions/`) y sus herramientas aparecen en el servidor — sin código Go, sin recompilar. Las suites para Better Terrain, Dialogic y Nexus Quest Weaver viven ahora en el pack oficial [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions).
+- **Extensible en GDScript y con extensiones individuales**: suelta un archivo `.gd` o instala una extensión (`addons/<addon>/mcp_extensions/`) y sus herramientas aparecen en el servidor — sin código Go, sin recompilar. Cada extensión de [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) (Better Terrain, Dialogic, Nexus Quest Weaver) es un addon independiente con su propio release de GitHub, y el **marketplace del panel** la detecta, descarga e instala a un clic.
 - **Protocolo MCP completo**: negocía 2024-11-05 → 2026-07-28; extensiones oficiales `io.modelcontextprotocol/tasks` y `io.modelcontextprotocol/skills`; elicitation (form) con fallback MRTR (`InputRequiredResult`); tools `ask_user` y `mcp_undo`/`mcp_redo`/`mcp_history`.
 - **Seguro por defecto**: el addon escucha en loopback con token por instancia; las operaciones de archivo están sandboxadas al directorio del proyecto y `.git`/`.godot`/`project.godot` están protegidos.
 
 > **Migración 1.5 → 2.0**: las 47 herramientas de Better Terrain, Dialogic y Quest Weaver se separaron al pack [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions). El core 2.0 las detecta automáticamente cuando el pack está instalado; `detect_addons` te dice qué falta. Todo lo demás funciona igual.
+
+## Novedades 2.1
+
+| Área | Qué cambia |
+| --- | --- |
+| Marketplace del panel | Nueva sub-pestaña **Catálogo**: consulta los releases de [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions), compara la versión instalada (manifest `mcp_extension.json`) con la disponible y **instala/actualiza/desinstala cada extensión a demanda** — descarga el ZIP, lo extrae en `addons/` con backup, recarga en caliente y notifica `tools/list_changed`. |
+| Extensiones individuales | El pack se separó en addons instalables uno a uno (`mcp_ext_better_terrain`, `mcp_ext_dialogic`, `mcp_ext_quest_weaver`), cada uno con manifest, `plugin.cfg`, README y release propio (`better_terrain-v1.0.0`, `dialogic-v1.0.0`, `quest_weaver-v1.0.0`, `pack-v1.0.0`). Instala solo la que quieras. |
+| Docs tipadas | TOOL_REFERENCE llega a las 259 herramientas con sus tablas completas de parámetros; los README muestran los parámetros con tipos herramienta por herramienta. |
 
 ## Novedades 2.0
 
@@ -78,16 +86,19 @@ MCP: godot-mcp-extended listening on 127.0.0.1:6650
 
 En la barra de pestañas del editor aparece **Godot MCP** (junto a 2D/3D/Script): es el panel dedicado; detalles más abajo.
 
-### 3. Los packs de extensiones (opcional)
+### 3. Las extensiones (opcional, una a una)
 
-Las suites para addons de terceros ya no vienen builtin. Instala el pack oficial cuando lo necesites:
+Las suites para addons de terceros ya no vienen builtin y cada una se instala por separado. La forma cómoda es el **marketplace del panel**: abre **Godot MCP → Catálogo → Actualizar catálogo** y pulsa Instalar en la extensión que quieras (Better Terrain, Dialogic o Nexus Quest Weaver). El panel descarga el ZIP del release, lo extrae en `addons/`, recarga el catálogo y tus clientes MCP reciben `tools/list_changed`.
+
+A mano, descarga el ZIP de la extensión desde [releases](https://github.com/reaver961025/godot-mcp-extensions/releases) y descomprímelo en la raíz del proyecto:
 
 ```bash
-git clone https://github.com/reaver961025/godot-mcp-extensions
-cp -r godot-mcp-extensions/addons/godot_mcp_extensions <tu-proyecto>/addons/
+curl -L -o /tmp/better_terrain.zip \
+  https://github.com/reaver961025/godot-mcp-extensions/releases/download/better_terrain-v1.0.0/better_terrain-1.0.0.zip
+unzip /tmp/better_terrain.zip -d <tu-proyecto>
 ```
 
-…o desde el panel (**Extensiones → URL del pack → Descargar**). Verifica con `detect_addons` qué suites tienen su addon presente, y activa sus grupos con `discover_tools`.
+Verifica con `detect_addons` qué addons tienen sus suites presentes, y activa sus grupos con `discover_tools`.
 
 ### 4. Apunta tu cliente al servidor
 
@@ -123,6 +134,7 @@ La pestaña aparece junto a **2D/3D** y concentra todo el control del puente MCP
 | **Actividad** | Feed en vivo de cada llamada del agente (hora, cliente, tool, duración, OK/ERROR) + dashboard de uso: top de herramientas, tasa de error, duración media y actividad por hora. |
 | **Log** | Log persistente de comandos con filtro de texto y exportación a `user://godot_mcp/logs/`. |
 | **Extensiones** | Suites instaladas (builtin + packs) con estado; doble clic para habilitar/deshabilitar (persistente en `res://.godot-mcp/extensions.cfg`); instalar packs por URL de ZIP o archivo local; recarga el catálogo y notifica a los clientes MCP. |
+| **Catálogo** | Marketplace de extensiones: lista los releases de godot-mcp-extensions con versión instalada vs disponible; botones por fila para Instalar / Actualizar / Desinstalar (doble clic = instalar/actualizar); descarga, extracción con backup y recarga en caliente del catálogo. |
 | **Historial** | Journal de ediciones del agente con **Deshacer/Rehacer** por paso, acceso al undo/redo nativo del editor y botón de vaciado. |
 | **Docs** | Documentación de comandos: todas las herramientas registradas con descripción, grupo, anotaciones y esquema JSON, con buscador y ejemplo copiable. |
 | **Grupos/Skills** | Grupos a demanda con su estado de activación y el listado de **skills MCP** (builtin + proyecto) con su contenido. |
@@ -201,92 +213,92 @@ Los nombres en el cable usan `_`: el addon registra `tilemap.cell_set` y tu clie
 
 ### Herramientas meta (4) — siempre visibles
 
-| Herramienta | Qué hace |
-| --- | --- |
-| `search_tools` | Busca en el catálogo por palabra clave; devuelve herramientas con sus parámetros y grupo. |
-| `discover_tools` | Activa grupos a demanda por nombre o palabra clave (`{"request": ["tileset"]}`); sin `request` lista los grupos disponibles. |
-| `refresh_tools` | Re-detecta extensiones GDScript y packs en caliente (tras añadir/editar una suite). |
-| `get_status` | Estado del puente: editor conectado, herramientas visibles/registradas, grupos y capacidades del protocolo. |
+| Herramienta | Qué hace | Parámetros con tipos |
+| --- | --- | --- |
+| `search_tools` | Busca en el catálogo por palabra clave; devuelve herramientas con sus parámetros y grupo. | `query: string`**, `limit: integer` |
+| `discover_tools` | Activa grupos a demanda por nombre o palabra clave (`{"request": ["tileset"]}`); sin `request` lista los grupos disponibles. | `request: array de string`, `activate: boolean`, `reset: boolean \| array` |
+| `refresh_tools` | Re-detecta extensiones GDScript y packs en caliente (tras añadir/editar una suite). | — |
+| `get_status` | Estado del puente: editor conectado, herramientas visibles/registradas, grupos y capacidades del protocolo. | — |
 
 ### Herramientas de archivos (8) — sin editor
 
-| Herramienta | Qué hace |
-| --- | --- |
-| `list_project_files` | Lista archivos del proyecto con filtro glob y límite. |
-| `read_file` | Lee un archivo de texto del proyecto (con límites de tamaño). |
-| `write_file` | Escribe un archivo de texto (sandbox al proyecto; protege `project.godot`, `.godot`, `.git`). |
-| `search_in_project` | Búsqueda de texto tipo grep con contexto. |
-| `detect_addons` | Reporta qué addons/suites de packs están instalados y qué grupos desbloquean. |
-| `get_godot_version` | Versión de Godot detectada (binario o editor conectado). |
-| `ask_user` | Pregunta al humano (elicitation / panel de Godot / MRTR). |
-| `get_status`… | Meta/status ya listado arriba; los archivos completan la capa sin editor. |
+| Herramienta | Qué hace | Parámetros con tipos |
+| --- | --- | --- |
+| `list_project_files` | Lista archivos del proyecto con filtro glob y límite. | `path: string`, `pattern: string`, `recursive: boolean` |
+| `read_file` | Lee un archivo de texto del proyecto (con límites de tamaño). | `path: string`**, `line_start: integer`, `line_count: integer` |
+| `write_file` | Escribe un archivo de texto (sandbox al proyecto; protege `project.godot`, `.godot`, `.git`). | `path: string`**, `content: string`** |
+| `search_in_project` | Búsqueda de texto tipo grep con contexto. | `query: string`**, `pattern: string`, `is_regex: boolean`, `max_results: integer` |
+| `detect_addons` | Reporta qué addons/suites de packs están instalados y qué grupos desbloquean. | — |
+| `get_godot_version` | Versión de Godot detectada (binario o editor conectado). | — |
+| `ask_user` | Pregunta al humano (elicitation / panel de Godot / MRTR). | `message: string`**, `kind: string`=confirm, `choices: array de string`, `default: cualquier valor`, `title: string`, `target: string`=auto, `description: string` |
+| `get_status`… | Meta/status ya listado arriba; los archivos completan la capa sin editor. | — |
 
 ### Herramientas del editor (51) — con el editor conectado
 
-| Herramienta | Qué hace | Parámetros obligatorios |
+| Herramienta | Qué hace | Parámetros con tipos |
 | --- | --- | --- |
 | `scene_get_tree` | Árbol de nodos de la escena abierta (nombre, clase, hijos). | — |
-| `scene_open` | Abre una escena como pestaña activa. | `path` |
-| `scene_close` | Cierra la escena abierta (guarda antes si `save=true`). | — |
+| `scene_open` | Abre una escena como pestaña activa. | `path: string`** |
+| `scene_close` | Cierra la escena abierta (guarda antes si `save=true`). | `path: string`, `save: boolean` |
 | `scene_save` | Guarda la escena abierta. | — |
-| `scene_create` | Crea una escena nueva con un root del tipo dado. | `path` |
-| `scene_run` | Ejecuta el proyecto o la escena dada. | — |
+| `scene_create` | Crea una escena nueva con un root del tipo dado. | `path: string`**, `root_type: string`=Node2D, `root_name: string`=Root |
+| `scene_run` | Ejecuta el proyecto o la escena dada. | `path: string` |
 | `scene_stop` | Detiene el juego en ejecución. | — |
-| `scene_list` | Lista todas las escenas `.tscn` (cuál es main y cuáles están abiertas). | — |
-| `scene_instantiate` | Instancia un PackedScene en la escena abierta. | `scene_path` |
-| `scene_set_main_scene` | Fija la escena principal del proyecto. | `path` |
+| `scene_list` | Lista todas las escenas `.tscn` (cuál es main y cuáles están abiertas). | `dir: string`=res:// |
+| `scene_instantiate` | Instancia un PackedScene en la escena abierta. | `scene_path: string`**, `parent: string`=., `name: string` |
+| `scene_set_main_scene` | Fija la escena principal del proyecto. | `path: string`** |
 | `scene_get_changes` | Escenas abiertas, cambios sin guardar y estado de ejecución. | — |
-| `node_create` | Añade un nodo a la escena abierta (con propiedades iniciales). | `name`, `type` |
-| `node_delete` | Elimina un nodo por ruta (deshacible). | `path` |
-| `node_get_property` | Lee una propiedad de un nodo. | `path`, `property` |
-| `node_set_property` | Escribe una propiedad (vectores/colores como dicts). | `path`, `property`, `value` |
-| `node_list_properties` | Lista las propiedades serializables de un nodo. | `path` |
-| `node_call_method` | Llama a un método de un nodo con argumentos JSON. | `path`, `method` |
-| `node_set_script` | Adjunta un script a un nodo. | `path`, `script_path` |
-| `node_duplicate` | Duplica un nodo (con hijos, scripts y señales). | `path` |
-| `node_rename` | Renombra un nodo (sanitiza y resuelve colisiones). | `path`, `new_name` |
-| `node_reparent` | Mueve un nodo a otro padre (manteniendo la transformación global si se pide). | `path`, `new_parent` |
-| `node_move_child` | Reordena un nodo entre sus hermanos. | `path`, `index` |
-| `node_list_signals` | Señales de un nodo y sus conexiones actuales. | `path` |
-| `node_connect_signal` | Conecta una señal a un método de otro nodo (persistente en la escena). | `path`, `signal`, `target`, `method` |
-| `node_disconnect_signal` | Desconecta una conexión entre dos nodos. | `path`, `signal`, `target`, `method` |
-| `script_create` | Crea un script `.gd` con la plantilla del tipo dado. | `path`, `base_type` |
-| `script_read` | Lee un script con números de línea. | `path` |
-| `script_write` | Escribe un script (crea directorios si hacen falta). | `path`, `content` |
-| `script_list` | Lista los scripts del proyecto. | — |
-| `script_run_snippet` | Ejecuta un fragmento GDScript en el editor (para verificación rápida). | `code` |
-| `editor_get_settings` | Lee ajustes del editor (accesibilidad, temas, rutas...). | `paths` |
-| `editor_set_setting` | Escribe un ajuste del editor. | `path`, `value` |
-| `editor_screenshot` | Captura la vista 2D/3D actual como PNG base64. | — |
-| `editor_take_screenshot_file` | Captura y guarda la imagen en disco. | `output_path` |
-| `editor_run_snippet` | Alias de ejecución rápida en el editor. | `code` |
+| `node_create` | Añade un nodo a la escena abierta (con propiedades iniciales). | `name: string`**, `type: string`**, `parent: string`=., `properties: object` |
+| `node_delete` | Elimina un nodo por ruta (deshacible). | `path: string`** |
+| `node_get_property` | Lee una propiedad de un nodo. | `path: string`**, `property: string`** |
+| `node_set_property` | Escribe una propiedad (vectores/colores como dicts). | `path: string`**, `property: string`**, `value: cualquier valor`** |
+| `node_list_properties` | Lista las propiedades serializables de un nodo. | `path: string`** |
+| `node_call_method` | Llama a un método de un nodo con argumentos JSON. | `path: string`**, `method: string`**, `args: array` |
+| `node_set_script` | Adjunta un script a un nodo. | `path: string`**, `script_path: string`** |
+| `node_duplicate` | Duplica un nodo (con hijos, scripts y señales). | `path: string`**, `new_name: string`, `parent: string` |
+| `node_rename` | Renombra un nodo (sanitiza y resuelve colisiones). | `path: string`**, `new_name: string`** |
+| `node_reparent` | Mueve un nodo a otro padre (manteniendo la transformación global si se pide). | `path: string`**, `new_parent: string`**, `keep_global_transform: boolean` |
+| `node_move_child` | Reordena un nodo entre sus hermanos. | `path: string`**, `index: integer`** |
+| `node_list_signals` | Señales de un nodo y sus conexiones actuales. | `path: string`** |
+| `node_connect_signal` | Conecta una señal a un método de otro nodo (persistente en la escena). | `path: string`**, `signal: string`**, `target: string`**, `method: string`**, `deferred: boolean` |
+| `node_disconnect_signal` | Desconecta una conexión entre dos nodos. | `path: string`**, `signal: string`**, `target: string`**, `method: string`** |
+| `script_create` | Crea un script `.gd` con la plantilla del tipo dado. | — |
+| `script_read` | Lee un script con números de línea. | `path: string`**, `line_start: integer`, `line_count: integer` |
+| `script_write` | Escribe un script (crea directorios si hacen falta). | `path: string`**, `content: string`** |
+| `script_list` | Lista los scripts del proyecto. | `dir: string`=res:// |
+| `script_run_snippet` | Ejecuta un fragmento GDScript en el editor (para verificación rápida). | `code: string`** |
+| `editor_get_settings` | Lee ajustes del editor (accesibilidad, temas, rutas...). | — |
+| `editor_set_setting` | Escribe un ajuste del editor. | — |
+| `editor_screenshot` | Captura la vista 2D/3D actual como PNG base64. | `view: string`=2d, `output_path: string` |
+| `editor_take_screenshot_file` | Captura y guarda la imagen en disco. | — |
+| `editor_run_snippet` | Alias de ejecución rápida en el editor. | — |
 | `editor_get_open_scenes` | Escenas abiertas en el editor. | — |
-| `editor_focus_scene` | Enfoca una pestaña de escena. | `path` |
-| `editor_execute_menu` | Ejecuta un comando de menú del editor por ruta. | `menu_path` |
+| `editor_focus_scene` | Enfoca una pestaña de escena. | — |
+| `editor_execute_menu` | Ejecuta un comando de menú del editor por ruta. | — |
 | `editor_get_layout` | Layout actual del editor (pantallas y docks). | — |
 | `editor_version` | Versión del motor del editor conectado. | — |
-| `project_get_setting` | Lee ajustes de `project.godot`. | `path` |
-| `project_set_setting` | Escribe ajustes del proyecto y persiste. | `path`, `value` |
-| `project_list_resources` | Lista recursos por tipo/filtro. | `dir` |
+| `project_get_setting` | Lee ajustes de `project.godot`. | `key: string`** |
+| `project_set_setting` | Escribe ajustes del proyecto y persiste. | `key: string`**, `value: cualquier valor`** |
+| `project_list_resources` | Lista recursos por tipo/filtro. | — |
 | `project_get_autoloads` | Autoloads registrados. | — |
-| `project_add_autoload` | Añade un autoload al proyecto. | `name`, `path` |
-| `project_remove_autoload` | Quita un autoload. | `name` |
+| `project_add_autoload` | Añade un autoload al proyecto. | `name: string`**, `path: string`** |
+| `project_remove_autoload` | Quita un autoload. | `name: string`** |
 | `project_get_input_map` | Lee el input map (acciones y eventos). | — |
-| `project_add_input_action` | Añade una acción al input map. | `action` |
-| `project_set_main_scene` | Fija `application/run/main_scene`. | `path` |
-| `mcp_undo` | Deshace los últimos pasos del journal de ediciones del agente. | — |
-| `mcp_redo` | Re-aplica los pasos deshechos. | — |
-| `mcp_history` | Lista el journal con el cursor de undo/redo. | — |
+| `project_add_input_action` | Añade una acción al input map. | `action: string`**, `event: object`** |
+| `project_set_main_scene` | Fija `application/run/main_scene`. | — |
+| `mcp_undo` | Deshace los últimos pasos del journal de ediciones del agente. | `steps: integer` |
+| `mcp_redo` | Re-aplica los pasos deshechos. | `steps: integer` |
+| `mcp_history` | Lista el journal con el cursor de undo/redo. | `limit: integer` |
 
 Las mutaciones de nodos (`node_*`, `scene_instantiate`) van además por el **EditorUndoRedoManager** de Godot: Ctrl+Z las deshace como cualquier edición manual. Las que tocan disco quedan en el journal de archivos.
 
 ### Grupo `panel` (3) — a demanda
 
-| Herramienta | Qué hace |
-| --- | --- |
-| `panel_elicit` | Ruta interna de `ask_user` hacia el panel (diálogo con botones). |
-| `panel_runtime_control` | Ejecuta/para el juego desde el editor (`run`, `run_scene`, `stop`). |
-| `panel_server_info` | Estado del puente local: puerto, suites, journal, versión de Godot. |
+| Herramienta | Qué hace | Parámetros con tipos |
+| --- | --- | --- |
+| `panel_elicit` | Ruta interna de `ask_user` hacia el panel (diálogo con botones). | — |
+| `panel_runtime_control` | Ejecuta/para el juego desde el editor (`run`, `run_scene`, `stop`). | — |
+| `panel_server_info` | Estado del puente local: puerto, suites, journal, versión de Godot. | — |
 
 ## Deshacer/rehacer los cambios del agente
 
@@ -335,19 +347,19 @@ Los parámetros completos, herramienta por herramienta, están en [docs/TOOL_REF
 
 Controla el **juego corriendo** a través de un hub WebSocket al que el juego se conecta (banda 6670-6689, fija con `GODOT_MCP_RUNTIME_PORT`). Bootstrap: `runtime_install` una vez por proyecto, luego ejecuta el juego (F5 o `scene_run`). Con el juego arriba no hace falta el editor — el canal es juego ⇄ servidor. `runtime_freeze`/`runtime_step` permiten depurar fotograma a fotograma; `runtime_eval` compila en tiempo de ejecución, así que necesita builds de debug (las ejecuciones del editor lo son).
 
-| Herramienta | Qué hace | Parámetros obligatorios |
+| Herramienta | Qué hace | Parámetros con tipos |
 | --- | --- | --- |
-| `runtime_install` / `runtime_uninstall` | Añade/quita el agente autoload del proyecto (via editor). | — |
+| `runtime_install` / `runtime_uninstall` | Añade/quita el agente autoload del proyecto (via editor). | `runtime_install`: — · `runtime_uninstall`: — |
 | `runtime_ping` | Versión, pid, escena actual, pausa y FPS del juego. | — |
-| `runtime_get_tree` | Árbol de nodos del juego en ejecución. | — |
-| `runtime_get_node` | Propiedades de un nodo del juego. | `path` |
-| `runtime_set_node` | Escribe propiedades en vivo. | `path`, `property`, `value` |
-| `runtime_call_method` | Llama a un método del juego en ejecución. | `path`, `method` |
-| `runtime_emit_signal` | Emite una señal con argumentos. | `path`, `signal` |
-| `runtime_input` | Inyecta teclado/ratón/acciones. | `event` |
-| `runtime_freeze` / `runtime_unfreeze` / `runtime_step` | Pausa/reanuda/avanza un fotograma. | — |
-| `runtime_screenshot` | Captura el viewport del juego como PNG. | — |
-| `runtime_eval` | Ejecuta GDScript dentro del juego y devuelve el resultado. | `code` |
+| `runtime_get_tree` | Árbol de nodos del juego en ejecución. | `max_depth: integer`, `max_nodes: integer`, `from: string` |
+| `runtime_get_node` | Propiedades de un nodo del juego. | `path: string`**, `properties: array de string` |
+| `runtime_set_node` | Escribe propiedades en vivo. | `path: string`**, `property: string`**, `value: cualquier valor`** |
+| `runtime_call_method` | Llama a un método del juego en ejecución. | `path: string`**, `method: string`**, `args: array` |
+| `runtime_emit_signal` | Emite una señal con argumentos. | `path: string`**, `signal: string`**, `args: array` |
+| `runtime_input` | Inyecta teclado/ratón/acciones. | `event: object`** |
+| `runtime_freeze` / `runtime_unfreeze` / `runtime_step` | Pausa/reanuda/avanza un fotograma. | `runtime_freeze`: — · `runtime_unfreeze`: — · `runtime_step`: — |
+| `runtime_screenshot` | Captura el viewport del juego como PNG. | `output_path: string` |
+| `runtime_eval` | Ejecuta GDScript dentro del juego y devuelve el resultado. | `code: string`** |
 
 ## Extensiones GDScript y packs
 
@@ -373,7 +385,7 @@ func _spawn_wave(params: Dictionary) -> Dictionary:
 `refresh_tools` y las herramientas aparecen. El cargador descubre extensiones en:
 
 - `res://addons/godot_mcp_extended/extensions/**` (builtin),
-- `res://addons/*/mcp_extensions/**` (packs instalables),
+- `res://addons/*/mcp_extensions/**` (addons de extensión instalables — los del marketplace entran aquí),
 - `res://mcp_extensions/**` (sueltas del proyecto).
 
 y respeta el estado de habilitación por suite en `res://.godot-mcp/extensions.cfg` (el panel lo edita por ti). Guía completa de autoría en [docs/EXTENDING.md](docs/EXTENDING.md); plantillas y suites de terceros en [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions).
@@ -411,7 +423,7 @@ El patrón es siempre el mismo: `search_tools` encuentra la herramienta, `discov
 | Síntoma | Solución |
 | --- | --- |
 | `no running Godot editor found` | Abre el proyecto en Godot con el addon habilitado y llama `refresh_tools`. |
-| El catálogo no tiene las suites del pack | Comprueba el pack en `addons/godot_mcp_extensions/`, `detect_addons`, y que la suite no esté deshabilitada (`res://.godot-mcp/extensions.cfg` / panel). |
+| El catálogo no tiene las suites de una extensión | Instálala desde el panel (**Catálogo**), comprueba `addons/mcp_ext_*/`, `detect_addons`, y que la suite no esté deshabilitada (`res://.godot-mcp/extensions.cfg` / panel). |
 | `unknown tool` para una del grupo | Activa el grupo con `discover_tools` (la referencia apunta a qué grupo pertenece cada herramienta). |
 | Las ediciones no aparecen en el journal | Solo las llamadas que tocan disco generan entradas; las mutaciones de nodos van por el historial nativo (Ctrl+Z o botones del panel). |
 | `ask_user` devuelve `input_required` | Tu cliente no soporta elicitation ni el panel está conectado: responde reintento con `requestState` + `inputResponses` (MRTR) o abre el editor. |
@@ -436,17 +448,17 @@ internal/clientio         canal servidor→cliente (elicitation)
 internal/bridge           WebSocket hacia el editor + eventos del panel
 internal/runtimehub       hub del juego en ejecución
 internal/catalog          catálogo con grupos a demanda
-addons/godot_mcp_extended/  addon: core, comandos, packs, panel, history
+addons/godot_mcp_extended/  addon: core, comandos, extensiones, panel, history
 skills/                   skills builtin del servidor (SKILL.md)
 ```
 
 ## Licencia
 
-MIT — ver [LICENSE](LICENSE). Aviso de terceros en [NOTICE.md](NOTICE.md). El pack de suites para addons de terceros vive en [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) (MIT).
+MIT — ver [LICENSE](LICENSE). Aviso de terceros en [NOTICE.md](NOTICE.md). Las extensiones individuales para addons de terceros viven en [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) (MIT).
 
 ## Referencia completa
 
-- [docs/TOOL_REFERENCE.md](docs/TOOL_REFERENCE.md) — parámetros de las 212 herramientas del core, herramienta por herramienta.
+- [docs/TOOL_REFERENCE.md](docs/TOOL_REFERENCE.md) — parámetros con tipos de las 259 herramientas del core, herramienta por herramienta.
 - [docs/EXTENDING.md](docs/EXTENDING.md) — escribir suites y packs (GDScript).
 - [docs/PROTOCOL.md](docs/PROTOCOL.md) — protocolo del cable (Go ⇄ addon) y del canal MCP (tasks/skills/elicitation/MRTR).
 - [docs/PANEL.md](docs/PANEL.md) — el panel del editor y sus eventos.

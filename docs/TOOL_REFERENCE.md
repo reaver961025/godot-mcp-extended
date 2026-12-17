@@ -1,6 +1,6 @@
 # Referencia de herramientas — godot-mcp-extended
 
-Las **252 herramientas del core** (más las 47 del pack [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions), documentadas en su propio repo), agrupadas por categoría, con la tabla completa de parámetros de cada una (tipo, obligatoriedad, valor por defecto y descripción). Las descripciones de parámetros se reproducen tal cual viajan en el esquema que tu cliente MCP recibe (en inglés), para que lo que leas aquí sea exactamente lo que ve el modelo al llamar.
+Las **259 herramientas del core** (y las 47 de las extensiones individuales [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions), documentadas en su propio repo), agrupadas por categoría, con la tabla completa de parámetros de cada una (tipo, obligatoriedad, valor por defecto y descripción). Las descripciones de parámetros se reproducen tal cual viajan en el esquema que tu cliente MCP recibe (en inglés), para que lo que leas aquí sea exactamente lo que ve el modelo al llamar.
 
 **Cómo leer las tablas de parámetros:**
 
@@ -22,6 +22,7 @@ Los nombres en el cable usan `_` (el addon registra `tilemap.cell_set`, el clien
 
 - [Herramientas meta (4)](#herramientas-meta-4) — 4 herramientas
 - [Herramientas de archivos (8)](#herramientas-de-archivos-8) — 8 herramientas
+- [`ask_user` — preguntar al humano (1)](#ask_user--preguntar-al-humano-1) — 1 herramienta
 - [Herramientas del editor (51)](#herramientas-del-editor-51) — 51 herramientas
 - [Historial MCP (3)](#historial-mcp-3) — 3 herramientas
 - [Grupo `panel` (3)](#grupo-panel-3) — 3 herramientas
@@ -153,6 +154,25 @@ Escribe (crea o sobrescribe) un archivo de texto en el proyecto; crea los direct
 | --- | --- | --- | --- |
 | `path` | string | **sí** | File path, res:// or project-relative |
 | `content` | string | **sí** | Full file content |
+
+
+## `ask_user` — preguntar al humano (1)
+
+Siempre visible. Pone una pregunta al humano por elicitation/create (clientes que declaran la capacidad), por el panel de Godot (diálogo con Aceptar/Rechazar/Cancelar) o por MRTR (`InputRequiredResult` + reintento con `requestState`).
+
+#### `ask_user`
+
+Pregunta al humano y devuelve `{action, answer}`. · ♻️ idempotente
+
+| Parámetro | Tipo | Obligatorio | Descripción |
+| --- | --- | --- | --- |
+| `message` | string | **sí** | The question shown to the human. Be specific and self-contained. |
+| `kind` | string | no (por defecto `confirm`) | confirm = yes/no, text = free-form answer, choice = pick from choices. |
+| `choices` | array de string | no | Options for kind=choice (e.g. ["scene", "tileset", "cancel"]). |
+| `default` | cualquier valor | no | — |
+| `title` | string | no | Short dialog title (optional). |
+| `target` | string | no (por defecto `auto`) | Where to ask: the MCP client (elicitation), the Godot editor panel, or auto. |
+| `description` | string | no | Extra context shown under the question. |
 
 
 ## Herramientas del editor (51)
@@ -1578,7 +1598,7 @@ Las 25 herramientas `better_terrain_*` **se movieron al pack oficial [godot-mcp-
 
 - [docs/better_terrain_tools.md del pack](https://github.com/reaver961025/godot-mcp-extensions/blob/main/docs/better_terrain_tools.md)
 
-Instalación: copia `addons/godot_mcp_extensions/` a tu proyecto (o instala el ZIP desde el panel **Godot MCP → Extensiones**) y llama `refresh_tools`. `detect_addons` reporta si el addon Better Terrain está presente; el grupo se activa con `discover_tools {"request": ["better_terrain"]}`.
+Instalación: panel **Godot MCP → Catálogo** (marketplace: instala/actualiza cada extensión desde sus releases de GitHub), o descomprime `better_terrain-1.0.0.zip` (contiene `addons/mcp_ext_better_terrain/`) en la raíz del proyecto y llama `refresh_tools`. `detect_addons` reporta si el addon Better Terrain está presente; el grupo se activa con `discover_tools {"request": ["better_terrain"]}`.
 
 
 ## Grupo `animation` (9)
@@ -2566,7 +2586,7 @@ Las herramientas `dialogic_*` (11) y `quest_*` (11) **se movieron al pack oficia
 - [docs/dialogic_tools.md del pack](https://github.com/reaver961025/godot-mcp-extensions/blob/main/docs/dialogic_tools.md)
 - [docs/quest_weaver_tools.md del pack](https://github.com/reaver961025/godot-mcp-extensions/blob/main/docs/quest_weaver_tools.md)
 
-Instalación: copia `addons/godot_mcp_extensions/` a tu proyecto (o instala el ZIP desde el panel **Godot MCP → Extensiones**), habilita el plugin y llama `refresh_tools`. `detect_addons` reporta qué addons están presentes; los grupos se activan con `discover_tools {"request": ["dialogic"]}` y `discover_tools {"request": ["quest_weaver"]}`.
+Instalación: panel **Godot MCP → Catálogo** (marketplace) o descomprime el ZIP de la extensión (`dialogic-<versión>.zip` / `quest_weaver-<versión>.zip`, contienen `addons/mcp_ext_*/`) en la raíz del proyecto y llama `refresh_tools`. `detect_addons` reporta qué addons están presentes; los grupos se activan con `discover_tools {"request": ["dialogic"]}` y `discover_tools {"request": ["quest_weaver"]}`.
 ## Grupo `runtime` — el juego en ejecución (14)
 
 Grupo a demanda. Controla el **juego en ejecución** (se conecta al hub de runtime tras runtime_agent_install + ejecutar el juego). Sin editor una vez el juego está arriba; freeze/step para depurar fotograma a fotograma.
