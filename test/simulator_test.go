@@ -18,6 +18,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/reaver961025/godot-mcp-extended/internal/bridge"
+	"github.com/reaver961025/godot-mcp-extended/internal/skills"
 	"github.com/reaver961025/godot-mcp-extended/internal/catalog"
 	"github.com/reaver961025/godot-mcp-extended/internal/server"
 	"github.com/reaver961025/godot-mcp-extended/internal/tools"
@@ -86,7 +87,7 @@ func TestEndToEndSimulator(t *testing.T) {
 		t.Fatalf("bridge connect: %v", err)
 	}
 
-	hub := bridge.NewHub(reg, "/tmp/project", nil)
+	hub := bridge.NewHub(reg, "/tmp/project", nil, skills.New("/tmp/project"))
 	hub.InjectBridgeForTest(b)
 	if err := hub.Refresh(); err != nil {
 		t.Fatalf("hub refresh: %v", err)

@@ -3,7 +3,11 @@ extends RefCounted
 ## Scene commands: open/save/create scenes and dump the scene tree.
 
 
-func register(registry: MCPToolRegistry, _server: Node) -> void:
+var server: Node = null
+
+
+func register(registry: MCPToolRegistry, server_ref: Node) -> void:
+	server = server_ref
 	registry.add("scene.get_tree", _get_tree,
 		MCPToolOptions.new() \
 			.with_description("Return the node tree of the currently open scene (name, class, children).") \
@@ -235,8 +239,13 @@ func _instantiate_scene(params: Dictionary) -> Dictionary:
 	while parent.has_node(NodePath(String(node.name))):
 		node.name = "%s%d" % [base, i]
 		i += 1
-	parent.add_child(node)
-	_set_owner(node, root)
+	var do_cb := func() -> void:
+		parent.add_child(node)
+		_set_owner(node, root)
+	var undo_cb := func() -> void:
+		if is_instance_valid(node) and node.get_parent() == parent:
+			parent.remove_child(node)
+	MCPSceneUtil.undoable(server, "MCP scene.instantiate %s" % node.name, root, do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true, "path": String(root.get_path_to(node))}
 

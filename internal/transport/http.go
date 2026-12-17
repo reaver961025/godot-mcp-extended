@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reaver961025/godot-mcp-extended/internal/clientio"
 	"github.com/reaver961025/godot-mcp-extended/internal/jsonrpc"
 	"github.com/reaver961025/godot-mcp-extended/internal/server"
 )
@@ -21,10 +22,11 @@ import (
 //
 // Endpoints:
 //
-//	POST /mcp           JSON-RPC message (Accept: application/json, text/event-stream)
-//	GET  /mcp           SSE stream of server notifications (tools/list_changed)
-//	DELETE /mcp         End a session
-//	GET  /health        Liveness probe
+//	POST /mcp    JSON-RPC message (Accept: application/json, text/event-stream)
+//	GET  /mcp    SSE stream of server notifications and server→client requests
+//	             (elicitation/create for ask_user, notifications/tasks, ...)
+//	DELETE /mcp  End a session
+//	GET  /health Liveness probe
 //
 // Every /mcp request must carry a bearer token when one was configured.
 type HTTPServer struct {
@@ -65,7 +67,19 @@ func (s *HTTPServer) Addr() string { return s.addr }
 
 // NotifyToolsListChanged pushes a tools/list_changed notification to every
 // live session stream.
-func (s *HTTPServer) NotifyToolsListChanged() { s.broadcastListChanged() }
+func (s *HTTPServer) NotifyToolsListChanged() {
+	n, err := jsonrpc.NewNotification("notifications/tools/list_changed", nil)
+	if err == nil {
+		raw, _ := json.Marshal(n)
+		s.broadcastRaw(raw)
+	}
+}
+
+// NotifyAllRaw pushes one pre-marshaled JSON-RPC message (notification or
+// server→client request, e.g. notifications/tasks) to every session stream.
+func (s *HTTPServer) NotifyAllRaw(raw []byte) {
+	s.broadcastRaw(raw)
+}
 
 func (s *HTTPServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
@@ -130,7 +144,14 @@ func (s *HTTPServer) handlePost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	resp := s.handler.HandleMessage(body)
+	// A response to a server→client request (elicitation/create): route it
+	// to the pending waiter; it is not a dispatcher message.
+	if routeSessionResponse(sess, body) {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+
+	resp := s.handler.HandleMessageFor(sessSession(sess), body)
 
 	// initialize mints a new session.
 	if resp != nil && resp.Result != nil && strings.Contains(string(body), "\"initialize\"") {
@@ -139,8 +160,6 @@ func (s *HTTPServer) handlePost(w http.ResponseWriter, r *http.Request) {
 			if sess == nil {
 				sess = s.sessions.newSession(id, s.handler)
 				w.Header().Set("Mcp-Session-Id", id)
-				// Route future list-changed notifications to all sessions.
-				sess.handler.OnToolsListChanged = s.NotifyToolsListChanged
 			}
 		}
 	}
@@ -150,7 +169,7 @@ func (s *HTTPServer) handlePost(w http.ResponseWriter, r *http.Request) {
 	// carries this response and stays open for notifications.
 	accept := r.Header.Get("Accept")
 	if strings.Contains(accept, "text/event-stream") && !strings.Contains(accept, "application/json") {
-		s.sseRespond(w, resp, sess)
+		s.sseRespond(w, r, resp, sess)
 		return
 	}
 
@@ -162,6 +181,40 @@ func (s *HTTPServer) handlePost(w http.ResponseWriter, r *http.Request) {
 	}
 	enc := json.NewEncoder(w)
 	_ = enc.Encode(resp)
+}
+
+// routeSessionResponse detects a client reply to a server→client request.
+func routeSessionResponse(sess *session, body []byte) bool {
+	if sess == nil {
+		return false
+	}
+	var probe struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+	}
+	if err := json.Unmarshal(body, &probe); err != nil || probe.Method != "" || len(probe.ID) == 0 {
+		return false
+	}
+	var envelope struct {
+		Result map[string]any `json:"result"`
+	}
+	_ = json.Unmarshal(body, &envelope)
+	if envelope.Result == nil {
+		envelope.Result = map[string]any{}
+	}
+	var idf float64
+	if err := json.Unmarshal(probe.ID, &idf); err != nil {
+		return false
+	}
+	return sess.caps.Resolve(int64(idf), envelope.Result)
+}
+
+// sessSession adapts the HTTP session to the dispatcher's session type.
+func sessSession(s *session) *clientio.Session {
+	if s == nil {
+		return nil
+	}
+	return &s.caps
 }
 
 // handleGet opens the SSE notification stream for a session.
@@ -184,11 +237,7 @@ func (s *HTTPServer) handleGet(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		select {
-		case n := <-sess.notify:
-			raw, err := json.Marshal(n)
-			if err != nil {
-				continue
-			}
+		case raw := <-sess.notify:
 			fmt.Fprintf(w, "event: message\ndata: %s\n\n", raw)
 			flusher.Flush()
 		case <-r.Context().Done():
@@ -213,7 +262,7 @@ func (s *HTTPServer) handleDelete(w http.ResponseWriter, r *http.Request) {
 
 // sseRespond writes the response as a single SSE event and keeps the stream
 // open for notifications (streamable HTTP, SSE-responses variant).
-func (s *HTTPServer) sseRespond(w http.ResponseWriter, resp *jsonrpc.Response, sess *session) {
+func (s *HTTPServer) sseRespond(w http.ResponseWriter, r *http.Request, resp *jsonrpc.Response, sess *session) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -229,37 +278,34 @@ func (s *HTTPServer) sseRespond(w http.ResponseWriter, resp *jsonrpc.Response, s
 	if sess == nil {
 		return
 	}
+	done := r.Context().Done()
 	for {
 		select {
-		case n := <-sess.notify:
-			raw, err := json.Marshal(n)
-			if err != nil {
-				continue
-			}
+		case raw := <-sess.notify:
 			fmt.Fprintf(w, "event: message\ndata: %s\n\n", raw)
 			flusher.Flush()
-		case <-w.(interface{ Done() <-chan struct{} }).Done():
+		case <-done:
 			return
 		}
 	}
 }
 
-// broadcastListChanged pushes a tools/list_changed notification to every
-// live session stream.
-func (s *HTTPServer) broadcastListChanged() {
-	n, err := jsonrpc.NewNotification("notifications/tools/list_changed", nil)
-	if err != nil {
-		return
-	}
+// broadcastRaw pushes one pre-marshaled JSON-RPC message to every live
+// session stream.
+func (s *HTTPServer) broadcastRaw(raw []byte) {
 	s.sessions.mu.Lock()
 	defer s.sessions.mu.Unlock()
 	for _, sess := range s.sessions.sessions {
 		select {
-		case sess.notify <- *n:
+		case sess.notify <- append([]byte(nil), raw...):
 		default: // slow consumer; drop rather than block
 		}
 	}
 }
+
+// broadcastToClientCaps applies a cap update to every session (single
+// server handler shared across sessions; caps are per session).
+var _ = sync.Mutex{}
 
 func randomSessionID() (string, error) {
 	buf := make([]byte, 16)
@@ -269,5 +315,5 @@ func randomSessionID() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// compile-time guard: sessions map stays behind the mutex.
-var _ sync.Mutex
+// ensure clientio stays referenced (session caps use it).
+var _ = clientio.NewSession

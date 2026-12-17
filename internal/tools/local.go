@@ -526,14 +526,14 @@ func detectAddons(reg *catalog.Registry, ctx *LocalToolsCtx) {
 	reg.MustRegister(&catalog.ToolEntry{
 		Name:        "detect_addons",
 		Title:       "Detect installed addons",
-		Description: "Report which companion addons (Better Terrain, Dialogic, Nexus Quest Weaver) are installed in the project, and which tool groups they unlock.",
+		Description: "Report which addon extension suites (Better Terrain, Dialogic, Nexus Quest Weaver, and any user pack under addons/*/mcp_extensions) are installed in the project, and which tool groups they unlock. Missing packs live in the godot-mcp-extensions repository.",
 		Schema:      mustSchema(map[string]any{}),
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: mcp.BoolPtr(true)},
 		Handler: func(raw json.RawMessage) (*mcp.CallToolResult, error) {
 			detected := godotenv.DetectAddons(ctx.ProjectRoot)
 			return result(map[string]any{
 				"addons": detected,
-				"hint":  "Activate the matching group with discover_tools to load its tools.",
+				"hint":   "Activate the matching group with discover_tools to load its tools.",
 			}), nil
 		},
 	})

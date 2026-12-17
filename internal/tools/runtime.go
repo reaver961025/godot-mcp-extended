@@ -108,9 +108,9 @@ func RegisterRuntimeTools(reg *catalog.Registry, hub *runtimehub.Hub, projectPat
 	call("runtime_get_tree", "Serialize the live scene tree of the running game (name, class, path, children).",
 		"get_tree", 10*time.Second,
 		objSchema(map[string]any{
-			"max_depth":  map[string]any{"type": "integer", "description": "Max tree depth (default 12)."},
-			"max_nodes":  map[string]any{"type": "integer", "description": "Max nodes serialized (default 2000)."},
-			"from":       map[string]any{"type": "string", "description": "Subtree root NodePath (default: current scene)."},
+			"max_depth": map[string]any{"type": "integer", "description": "Max tree depth (default 12)."},
+			"max_nodes": map[string]any{"type": "integer", "description": "Max nodes serialized (default 2000)."},
+			"from":      map[string]any{"type": "string", "description": "Subtree root NodePath (default: current scene)."},
 		}), markReadOnly)
 
 	call("runtime_get_node", "Read properties of a node in the running game. Without `properties`, all simple-typed properties are returned.",

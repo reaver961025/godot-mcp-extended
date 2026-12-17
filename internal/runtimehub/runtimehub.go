@@ -66,11 +66,42 @@ type Hub struct {
 	games   map[string]*GameConn // keyed by canonical project path
 	port    int
 	started bool
+	// statusNotify fires whenever a game connects or disconnects; the Go
+	// server relays it to the editor panel (mcp.runtime_status).
+	statusNotify func(map[string]any)
 }
 
 // New creates the hub. Call Start to bind the listener.
 func New() *Hub {
 	return &Hub{games: map[string]*GameConn{}}
+}
+
+// SetStatusNotify wires the connection-change callback (editor panel).
+func (h *Hub) SetStatusNotify(fn func(map[string]any)) {
+	h.mu.Lock()
+	h.statusNotify = fn
+	h.mu.Unlock()
+}
+
+// pushStatus reports the current runtime connection state to the listener.
+func (h *Hub) pushStatus(connected bool, projectPath string, pid int) {
+	h.mu.Lock()
+	fn := h.statusNotify
+	h.mu.Unlock()
+	if fn == nil {
+		return
+	}
+	status := map[string]any{
+		"connected": connected,
+		"ts":        time.Now().UnixMilli(),
+	}
+	if projectPath != "" {
+		status["project_path"] = projectPath
+	}
+	if pid > 0 {
+		status["pid"] = pid
+	}
+	fn(status)
 }
 
 // Start binds the first free port in the band (or the pinned port) and
@@ -173,6 +204,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, upgrader websocket.U
 	h.games[game.projectPath] = game
 	h.mu.Unlock()
 	log.Printf("runtimehub: game attached pid=%d project=%s (godot %s)", game.pid, game.projectPath, frame.Version)
+	h.pushStatus(true, game.projectPath, game.pid)
 
 	game.readLoop(func() {
 		h.mu.Lock()
@@ -182,6 +214,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, upgrader websocket.U
 		}
 	})
 	log.Printf("runtimehub: game detached pid=%d project=%s", game.pid, game.projectPath)
+	h.pushStatus(false, game.projectPath, game.pid)
 }
 
 // authOK validates the game's handshake against the shared machine registry:

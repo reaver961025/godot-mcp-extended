@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/reaver961025/godot-mcp-extended/internal/clientio"
 	"github.com/reaver961025/godot-mcp-extended/internal/mcp"
 )
 
@@ -44,6 +45,17 @@ type ToolEntry struct {
 	// Local marks tools implemented in Go (file tools, meta tools) as
 	// opposed to tools forwarded to the Godot addon.
 	Local bool
+
+	// TaskSupport declares task augmentation support for the Tasks
+	// extension: "optional" (may run async), "required" or "forbidden"
+	// (default). Only meaningful when the client opted into tasks.
+	TaskSupport string
+
+	// Interactive, when set, receives the client session and the full
+	// tools/call envelope instead of plain arguments. Only ask_user uses
+	// it: it needs the client channel (elicitation) and per-request _meta
+	// (MRTR continuations).
+	Interactive func(sess *clientio.Session, fullParams, args json.RawMessage) *mcp.CallToolResult
 }
 
 // GroupDef describes an on-demand group of tools.
@@ -89,7 +101,7 @@ func (r *Registry) Register(t *ToolEntry) error {
 	if t.Name == "" {
 		return fmt.Errorf("tool name is empty")
 	}
-	if t.Handler == nil {
+	if t.Handler == nil && t.Interactive == nil {
 		return fmt.Errorf("tool %s has no handler", t.Name)
 	}
 	r.mu.Lock()
@@ -200,13 +212,7 @@ func (r *Registry) VisibleTools() []mcp.Tool {
 		if t.Group != "" && !r.activeGroups[t.Group] {
 			continue
 		}
-		out = append(out, mcp.Tool{
-			Name:        t.Name,
-			Title:       t.Title,
-			Description: t.Description,
-			InputSchema: t.Schema,
-			Annotations: t.Annotations,
-		})
+		out = append(out, toolWithExecution(t))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -218,13 +224,7 @@ func (r *Registry) AllTools() []mcp.Tool {
 	defer r.mu.RUnlock()
 	out := make([]mcp.Tool, 0, len(r.tools))
 	for _, t := range r.tools {
-		out = append(out, mcp.Tool{
-			Name:        t.Name,
-			Title:       t.Title,
-			Description: t.Description,
-			InputSchema: t.Schema,
-			Annotations: t.Annotations,
-		})
+		out = append(out, toolWithExecution(t))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -280,6 +280,22 @@ func (r *Registry) SnapshotNow() Snapshot {
 		}
 	}
 	return Snapshot{ToolNames: names, VisibleCount: visible}
+}
+
+// toolWithExecution adds the Tasks extension execution declaration when a
+// tool opted into task augmentation.
+func toolWithExecution(t *ToolEntry) mcp.Tool {
+	tool := mcp.Tool{
+		Name:        t.Name,
+		Title:       t.Title,
+		Description: t.Description,
+		InputSchema: t.Schema,
+		Annotations: t.Annotations,
+	}
+	if t.TaskSupport != "" {
+		tool.Execution = &mcp.ToolExecution{TaskSupport: t.TaskSupport}
+	}
+	return tool
 }
 
 // ToolNameValid reports whether a name is a legal MCP tool name

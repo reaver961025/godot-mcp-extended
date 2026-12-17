@@ -1,6 +1,6 @@
 # Referencia de herramientas — godot-mcp-extended
 
-Las **299 herramientas** del servidor, agrupadas por categoría, con la tabla completa de parámetros de cada una (tipo, obligatoriedad, valor por defecto y descripción). Las descripciones de parámetros se reproducen tal cual viajan en el esquema que tu cliente MCP recibe (en inglés), para que lo que leas aquí sea exactamente lo que ve el modelo al llamar.
+Las **252 herramientas del core** (más las 47 del pack [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions), documentadas en su propio repo), agrupadas por categoría, con la tabla completa de parámetros de cada una (tipo, obligatoriedad, valor por defecto y descripción). Las descripciones de parámetros se reproducen tal cual viajan en el esquema que tu cliente MCP recibe (en inglés), para que lo que leas aquí sea exactamente lo que ve el modelo al llamar.
 
 **Cómo leer las tablas de parámetros:**
 
@@ -23,10 +23,11 @@ Los nombres en el cable usan `_` (el addon registra `tilemap.cell_set`, el clien
 - [Herramientas meta (4)](#herramientas-meta-4) — 4 herramientas
 - [Herramientas de archivos (8)](#herramientas-de-archivos-8) — 8 herramientas
 - [Herramientas del editor (51)](#herramientas-del-editor-51) — 51 herramientas
+- [Historial MCP (3)](#historial-mcp-3) — 3 herramientas
+- [Grupo `panel` (3)](#grupo-panel-3) — 3 herramientas
 - [Grupo `tileset` — recursos TileSet (35)](#grupo-tileset-recursos-tileset-35) — 35 herramientas
 - [Grupo `tilemap` — nodos TileMapLayer y celdas (21)](#grupo-tilemap-nodos-tilemaplayer-y-celdas-21) — 21 herramientas
 - [Grupo `autotile` — terrenos nativos de Godot (18)](#grupo-autotile-terrenos-nativos-de-godot-18) — 18 herramientas
-- [Grupo `better_terrain` — extensión Better Terrain (25)](#grupo-better_terrain-extensión-better-terrain-25) — 25 herramientas
 - [Grupo `animation` (9)](#grupo-animation-9) — 9 herramientas
 - [Grupo `audio` (7)](#grupo-audio-7) — 7 herramientas
 - [Grupo `resources` (6)](#grupo-resources-6) — 6 herramientas
@@ -44,8 +45,6 @@ Los nombres en el cable usan `_` (el addon registra `tilemap.cell_set`, el clien
 - [Grupo `logs` (4)](#grupo-logs-4) — 4 herramientas
 - [Grupo `debugger` (2)](#grupo-debugger-2) — 2 herramientas
 - [Grupo `engine` (3)](#grupo-engine-3) — 3 herramientas
-- [Extensión `dialogic` — Dialogic 2 (11)](#extensión-dialogic-dialogic-2-11) — 11 herramientas
-- [Extensión `quest_weaver` — Nexus Quest Weaver (11)](#extensión-quest_weaver-nexus-quest-weaver-11) — 11 herramientas
 - [Grupo `runtime` — el juego en ejecución (14)](#grupo-runtime-el-juego-en-ejecución-14) — 14 herramientas
 
 
@@ -589,6 +588,66 @@ _Sin parámetros._
 Elimina el autoload GodotMCPRuntime del proyecto. · ⚠️ destructivo
 
 _Sin parámetros._
+
+
+## Historial MCP (3)
+
+Siempre visibles cuando el editor está conectado. Operan sobre el journal de archivos (`MCPHistory`) que registra cada llamada que toca disco; las mutaciones de nodos van además por el historial nativo del editor (Ctrl+Z).
+
+#### `mcp_undo`
+
+Deshace los últimos pasos del journal: restaura los bytes anteriores de los archivos afectados y recarga las escenas abiertas.
+
+| Parámetro | Tipo | Obligatorio | Descripción |
+| --- | --- | --- | --- |
+| `steps` | integer | no | Cuántos pasos del journal deshacer (por defecto 1). |
+
+#### `mcp_redo`
+
+Re-aplica el paso más recientemente deshecho.
+
+| Parámetro | Tipo | Obligatorio | Descripción |
+| --- | --- | --- | --- |
+| `steps` | integer | no | Cuántos pasos rehacer (por defecto 1). |
+
+#### `mcp_history`
+
+Lista el journal con el cursor de undo/redo: una entrada por llamada que cambió archivos, con su método, fecha, archivos afectados y estado (activo/deshecho).
+
+| Parámetro | Tipo | Obligatorio | Descripción |
+| --- | --- | --- | --- |
+| `limit` | integer | no | Máximo de entradas devueltas (por defecto 30, las más recientes). |
+
+## Grupo `panel` (3)
+
+Grupo a demanda (`discover_tools {"request": ["panel"]}`). Puente entre el agente y el panel "Godot MCP" del editor.
+
+#### `panel.elicit`
+
+Ruta interna de `ask_user` hacia el panel: muestra una pregunta en un diálogo del editor y espera al humano (handler asíncrono). Devuelve `{"action": "accept|decline|cancel", "content": {...}}`.
+
+| Parámetro | Tipo | Obligatorio | Descripción |
+| --- | --- | --- | --- |
+| `message` | string | **sí** | Pregunta mostrada al humano. |
+| `kind` | string | no | `confirm` (por defecto), `text` o `choice`. |
+| `choices` | array de string | no | Opciones para `kind=choice`. |
+| `default` | cualquier valor | no | Respuesta pre-rellenada. |
+| `title` | string | no | Título del diálogo. |
+
+#### `panel.runtime_control`
+
+Ejecuta/para el juego desde el editor (los mismos botones del panel).
+
+| Parámetro | Tipo | Obligatorio | Descripción |
+| --- | --- | --- | --- |
+| `action` | string | **sí** | `run` (escena principal), `run_scene` (con `path`) o `stop`. |
+| `path` | string | no | Escena a ejecutar para `run_scene`. |
+
+#### `panel.server_info`
+
+Estado del puente local: puerto, suites de extensión, entradas del journal y versión de Godot.
+
+_Sin parámetros._ · 🔎 solo lectura
 
 
 ## Grupo `tileset` — recursos TileSet (35)
@@ -1513,311 +1572,13 @@ Lista los tiles asignados a un terreno (opcionalmente de un conjunto o un terren
 | `terrain` | integer | no | index of a terrain inside the terrain set |
 
 
-## Grupo `better_terrain` — extensión Better Terrain (25)
+## Grupo `better_terrain` — extensión Better Terrain (25) → PACK
 
-Grupo a demanda. Adaptador del addon **Better Terrain** de Portponky: terrenos con categorías y decoración, tipos de tile con conexión y simetría, y pintado con su solver. Responde `UNSUPPORTED` si el addon no está instalado y activado en el proyecto.
+Las 25 herramientas `better_terrain_*` **se movieron al pack oficial [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions)** (2.0 del core). Están documentadas, con sus tablas completas de parámetros, en:
 
-#### `better_terrain_assign_blob`
+- [docs/better_terrain_tools.md del pack](https://github.com/reaver961025/godot-mcp-extensions/blob/main/docs/better_terrain_tools.md)
 
-Convierte un bloque de tiles (rect = {x, y, w, h}, 2x2 o 3x3) en el autotile de un terreno: cada tile recibe las reglas de emparejamiento de su lugar en el bloque (centro, borde, esquina), para que el solver elija el tile correcto. Funciona con terrenos match_tiles y match_vertices.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-| `source_id` | integer | **sí** | atlas source id in the TileSet |
-| `alt_id` | integer | no (por defecto 0) | alternative tile id (0 = the base tile) |
-| `rect` | object | **sí** | — |
-| `index` | string | **sí** | terrain index, or the (unique) name of a terrain (better_terrain.terrain_list) |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_categories`
-
-Lista las categorías de un TileSet: los terrenos de tipo "category" con los que otros terrenos pueden emparejar. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-
-#### `better_terrain_cell_get`
-
-Lee el terreno de una celda de una capa: el índice de terreno o empty / non_terrain, y el tile que contiene. · 🔎 solo lectura · 🖥️ requiere editor
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `node` | string | **sí** | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `x` | integer | no | — |
-| `y` | integer | no | — |
-| `coords` | array de integer | no | — |
-
-#### `better_terrain_cell_set`
-
-Pinta una celda con un terreno ("decoration" o una celda vacía con -1 / "empty"); el solver de autotile corre sobre la celda y sus vecinas salvo que update sea false. · 🖥️ requiere editor
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `node` | string | **sí** | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `x` | integer | no | — |
-| `y` | integer | no | — |
-| `coords` | array de integer | no | — |
-| `index` | string | **sí** | terrain index or name; -1 / "empty" erases the cell |
-| `update` | boolean | no (por defecto true) | — |
-
-#### `better_terrain_cells_read`
-
-Lista las celdas usadas de una capa con el terreno que contiene cada una (opcionalmente dentro de un rect). · 🔎 solo lectura · 🖥️ requiere editor
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `node` | string | **sí** | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `rect` | object | no | — |
-| `limit` | integer | no (por defecto 5000) | — |
-
-#### `better_terrain_cells_replace`
-
-Cambia las celdas que ya muestran un tile de otro terreno a la misma forma del terreno dado (un borde de hierba pasa a borde de piedra), sin correr el solver. · 🖥️ requiere editor
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `node` | string | **sí** | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `cells` | array | no | — |
-| `rect` | object | no | — |
-| `index` | string | **sí** | terrain index, or the (unique) name of a terrain (better_terrain.terrain_list) |
-
-#### `better_terrain_cells_set`
-
-Pinta celdas con un terreno (cells = [[x, y], ...] o rect = {x, y, w, h}); el solver corre sobre ellas y sus vecinas salvo que update sea false. · 🖥️ requiere editor
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `node` | string | **sí** | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `cells` | array | no | — |
-| `rect` | object | no | — |
-| `index` | string | **sí** | terrain index or name; -1 / "empty" erases the cells |
-| `update` | boolean | no (por defecto true) | — |
-
-#### `better_terrain_decoration_update`
-
-Cambia la decoración integrada (el nombre, color e icono que muestran los tiles que rellenan celdas vacías junto a un terreno). Los tiles se convierten en decoración con better_terrain.tile_type_set.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `name` | string | no | — |
-| `color` | string | no | — |
-| `icon` | cualquier valor | no | resource path, {source_id, coord} or null |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_fill`
-
-Relleno por propagación desde una celda: cada celda conectada a ella que contenga el mismo terreno pasa al terreno nuevo, y luego el solver corre sobre la zona rellenada. · 🖥️ requiere editor
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `node` | string | **sí** | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `x` | integer | **sí** | — |
-| `y` | integer | **sí** | — |
-| `index` | string | **sí** | — |
-| `max_cells` | integer | no (por defecto 20000) | — |
-| `update` | boolean | no (por defecto true) | — |
-
-#### `better_terrain_read`
-
-Lee la configuración de Better Terrain de un TileSet (path) o del TileSet de una capa (node): terrenos con nombre, color, tipo, categorías e icono, las categorías, la decoración y las direcciones de conexión que usa cada tipo de terreno. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-
-#### `better_terrain_save`
-
-Escribe un recurso TileSet a disco tras ediciones hechas con save = false.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-
-#### `better_terrain_terrain_add`
-
-Añade un terreno a un TileSet y devuelve su índice. type: match_tiles (por defecto), match_vertices o category; categories nombra las categorías con las que el terreno empareja. Un icono es una ruta de recurso o {source_id, coord}.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `name` | string | **sí** | — |
-| `color` | string | no | #rrggbb or a color name (a color is picked when omitted) |
-| `type` | string | no | — |
-| `categories` | array de ? | no | categories this terrain matches as: category names or indexes (only terrains of type "category") |
-| `icon` | cualquier valor | no | — |
-| `move_to` | integer | no | insert at this index instead of the end |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_terrain_get`
-
-Lee un terreno (el índice -1 es la decoración). · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `index` | string | **sí** | terrain index, or the (unique) name of a terrain (better_terrain.terrain_list) |
-
-#### `better_terrain_terrain_list`
-
-Lista los terrenos de un TileSet (índice, nombre, color, tipo, categorías, número de tiles), opcionalmente solo los de un tipo. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `type` | string | no | match_tiles, match_vertices or category |
-
-#### `better_terrain_terrain_remove`
-
-Elimina un terreno. Los tiles que lo representan pasan a ser tiles normales y los demás terrenos se renumeran. · ⚠️ destructivo
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `index` | string | **sí** | terrain index, or the (unique) name of a terrain (better_terrain.terrain_list) |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_terrain_swap`
-
-Intercambia las posiciones de dos terrenos; los tiles y reglas que los usan los siguen.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `index` | string | **sí** | terrain index, or the (unique) name of a terrain (better_terrain.terrain_list) |
-| `other` | string | **sí** | terrain index, or the (unique) name of a terrain (better_terrain.terrain_list) |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_terrain_update`
-
-Cambia un terreno: renombrarlo, cambiar su color o tipo, fijar las categorías con las que empareja, darle un icono (null lo quita) o moverlo a otro índice. Lo que no se pasa queda como está.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `node` | string | no | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `index` | string | **sí** | terrain index, or the (unique) name of a terrain (better_terrain.terrain_list) |
-| `name` | string | no | — |
-| `color` | string | no | — |
-| `type` | string | no | — |
-| `categories` | array de ? | no | categories this terrain matches as: category names or indexes (only terrains of type "category") |
-| `icon` | cualquier valor | no | resource path, {source_id, coord} or null |
-| `move_to` | integer | no | — |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_tile_get`
-
-Lee los datos de Better Terrain de un tile: el terreno que representa, sus direcciones de conexión y su simetría. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-| `source_id` | integer | **sí** | atlas source id in the TileSet |
-| `x` | integer | **sí** | tile column in the atlas source |
-| `y` | integer | **sí** | tile row in the atlas source |
-| `alt_id` | integer | no (por defecto 0) | alternative tile id (0 = the base tile) |
-
-#### `better_terrain_tile_peering_add`
-
-Añade reglas de emparejamiento a un tile: en cada dirección indicada, la celda vecina debe contener uno de los terrenos dados. Los tiles sin reglas encajan en cualquier sitio.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-| `source_id` | integer | **sí** | atlas source id in the TileSet |
-| `x` | integer | **sí** | tile column in the atlas source |
-| `y` | integer | **sí** | tile row in the atlas source |
-| `alt_id` | integer | no (por defecto 0) | alternative tile id (0 = the base tile) |
-| `peering` | array de string | **sí** | peering directions: right_side, bottom_right_corner, ... (better_terrain.read lists the valid ones) |
-| `types` | array de ? | **sí** | terrain indexes or names that may sit in that direction; "empty" for an empty cell |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_tile_peering_remove`
-
-Elimina reglas de emparejamiento de un tile: las direcciones indicadas, bien todos sus terrenos, bien solo los dados.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-| `source_id` | integer | **sí** | atlas source id in the TileSet |
-| `x` | integer | **sí** | tile column in the atlas source |
-| `y` | integer | **sí** | tile row in the atlas source |
-| `alt_id` | integer | no (por defecto 0) | alternative tile id (0 = the base tile) |
-| `peering` | array de string | **sí** | peering directions: right_side, bottom_right_corner, ... (better_terrain.read lists the valid ones) |
-| `types` | array | no | — |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_tile_peering_set`
-
-Reemplaza todas las reglas de emparejamiento de un tile: peering = {"right_side": ["Grass"], "bottom_side": ["Grass"]} (las direcciones que se omiten no tienen regla).
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-| `source_id` | integer | **sí** | atlas source id in the TileSet |
-| `x` | integer | **sí** | tile column in the atlas source |
-| `y` | integer | **sí** | tile row in the atlas source |
-| `alt_id` | integer | no (por defecto 0) | alternative tile id (0 = the base tile) |
-| `peering` | object | **sí** | direction -> array of terrain indexes or names |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_tile_symmetry_set`
-
-Fija cómo puede espejarse o rotarse un tile al colocarse: none, mirror, flip, reflect, rotate_clockwise, rotate_counter_clockwise, rotate_180, rotate_all o all.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-| `source_id` | integer | **sí** | atlas source id in the TileSet |
-| `x` | integer | **sí** | tile column in the atlas source |
-| `y` | integer | **sí** | tile row in the atlas source |
-| `alt_id` | integer | no (por defecto 0) | alternative tile id (0 = the base tile) |
-| `symmetry` | string | **sí** | — |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_tile_type_set`
-
-Convierte tiles en representantes de un terreno ("decoration" para los que rellenan celdas vacías, "none" para sacarlos de todos los terrenos). Pasa x, y para un tile o rect = {x, y, w, h} para un bloque.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | TileSet resource path (res://...tres or .res) |
-| `source_id` | integer | **sí** | atlas source id in the TileSet |
-| `alt_id` | integer | no (por defecto 0) | alternative tile id (0 = the base tile) |
-| `x` | integer | no | tile column in the atlas source |
-| `y` | integer | no | tile row in the atlas source |
-| `rect` | object | no | — |
-| `index` | string | **sí** | a terrain index or name, "decoration" (tiles that fill empty cells next to a terrain) or "none" (the tile belongs to no terrain) |
-| `save` | boolean | no (por defecto true) | write the TileSet back to its file (false = keep the change in memory only) |
-
-#### `better_terrain_tiles_list`
-
-Lista los tiles de un TileSet que representan un terreno (opcionalmente de un terreno, incluida "decoration") con su conexión y simetría. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | no | TileSet resource path (res://...tres or .res) |
-| `index` | string | no | a terrain index or name, "decoration" (tiles that fill empty cells next to a terrain) or "none" (the tile belongs to no terrain) |
-
-#### `better_terrain_update`
-
-Ejecuta el solver de Better Terrain sobre celdas (cells = [[x, y], ...] o rect), o sobre toda la capa si no se da ninguna. · 🖥️ requiere editor
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `node` | string | **sí** | TileMapLayer path relative to the root of the open scene; its TileSet is edited |
-| `cells` | array | no | — |
-| `rect` | object | no | — |
+Instalación: copia `addons/godot_mcp_extensions/` a tu proyecto (o instala el ZIP desde el panel **Godot MCP → Extensiones**) y llama `refresh_tools`. `detect_addons` reporta si el addon Better Terrain está presente; el grupo se activa con `discover_tools {"request": ["better_terrain"]}`.
 
 
 ## Grupo `animation` (9)
@@ -2798,211 +2559,14 @@ Lista los presets de exportación: nombres, plataformas, targets y modo de expor
 _Sin parámetros._
 
 
-## Extensión `dialogic` — Dialogic 2 (11)
+## Extensiones de terceros → PACK
 
-Grupo a demanda (requiere el addon **Dialogic 2** instalado). Timelines, personajes, variables, estilos y glosarios.
+Las herramientas `dialogic_*` (11) y `quest_*` (11) **se movieron al pack oficial [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions)**. Documentación con parámetros completos:
 
-#### `dialogic_add_glossary_entry`
+- [docs/dialogic_tools.md del pack](https://github.com/reaver961025/godot-mcp-extensions/blob/main/docs/dialogic_tools.md)
+- [docs/quest_weaver_tools.md del pack](https://github.com/reaver961025/godot-mcp-extensions/blob/main/docs/quest_weaver_tools.md)
 
-Añade una entrada a un glosario (.tres).
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `key` | string | **sí** | — |
-| `name` | string | **sí** | — |
-| `text` | string | **sí** | — |
-
-#### `dialogic_create_character`
-
-Crea un personaje (.dch) con nombre visible, color y opcionalmente una imagen de retrato.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `display_name` | string | **sí** | — |
-| `color` | string | no | — |
-| `portrait_image` | string | no | — |
-
-#### `dialogic_get_variables`
-
-Lee el diccionario de variables de Dialogic definido en los ajustes del proyecto. · 🔎 solo lectura
-
-_Sin parámetros._
-
-#### `dialogic_list_characters`
-
-Lista los personajes de Dialogic (archivos .dch). · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `dir` | string | no (por defecto `res://`) | — |
-
-#### `dialogic_list_glossary`
-
-Lista los archivos de glosario y sus entradas (nombre, título, texto). · 🔎 solo lectura
-
-_Sin parámetros._
-
-#### `dialogic_list_styles`
-
-Lista los estilos de Dialogic (archivos .tres con un script dialogic_style). · 🔎 solo lectura
-
-_Sin parámetros._
-
-#### `dialogic_list_timelines`
-
-Lista los timelines de Dialogic (archivos .dtl). · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `dir` | string | no (por defecto `res://`) | — |
-
-#### `dialogic_read_character`
-
-Lee un personaje (.dch): nombre visible, color, retratos, descripción. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-
-#### `dialogic_read_timeline`
-
-Lee el texto de un timeline (.dtl) con números de línea. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-
-#### `dialogic_set_variable`
-
-Fija una variable por defecto de Dialogic (una ruta con puntos crea diccionarios anidados).
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `name` | string | **sí** | — |
-| `value` | cualquier valor | **sí** | — |
-
-#### `dialogic_write_timeline`
-
-Escribe un timeline (.dtl): un evento por línea; eventos join/leave/text, opciones indentadas con tabs.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `content` | string | **sí** | — |
-
-
-## Extensión `quest_weaver` — Nexus Quest Weaver (11)
-
-Grupo a demanda (requiere el addon **Nexus Quest Weaver** instalado). Blueprints de misiones: contexto, grafo de nodos, tareas y estado en vivo.
-
-#### `quest_add_node`
-
-Añade un nodo de flujo: branch, random, parallel, synchronize, event_listener, set_variable, jump, anchor, comment.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `node_type` | string | **sí** | — |
-| `node_id` | string | **sí** | — |
-| `properties` | object | no | — |
-
-#### `quest_add_task`
-
-Añade un nodo Task con objetivos. Disparador del objetivo: MANUAL=0, ITEM_COLLECT=1, LOCATION_ENTER=2, INTERACT=3, KILL=4.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `task_id` | string | **sí** | — |
-| `description` | string | no | — |
-| `objectives` | array | no | [{id, trigger_type, requirements, trigger_params}] |
-
-#### `quest_connect`
-
-Conecta dos nodos (del puerto de salida al puerto de entrada).
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `from` | string | **sí** | — |
-| `from_port` | integer | no (por defecto 0) | — |
-| `to` | string | **sí** | — |
-| `to_port` | integer | no (por defecto 0) | — |
-
-#### `quest_create`
-
-Crea un blueprint de misión nuevo con un nodo de contexto (tipo de misión MAIN o SIDE) y un nodo Start.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `quest_id` | string | **sí** | — |
-| `title` | string | **sí** | — |
-| `description` | string | no | — |
-| `main` | boolean | no (por defecto false) | — |
-
-#### `quest_get_state`
-
-Lee el estado en vivo de las misiones (requiere el juego en ejecución con un QuestController): disponibles/activas/completadas/fallidas. · 🔎 solo lectura
-
-_Sin parámetros._
-
-#### `quest_list`
-
-Lista los blueprints de misiones (archivos .quest) con sus ids y títulos. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `dir` | string | no (por defecto `res://quests`) | — |
-
-#### `quest_read`
-
-Lee un blueprint: nodo de contexto (id, título, descripción, recompensas, tipo), nodos del grafo y conexiones. · 🔎 solo lectura
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-
-#### `quest_remove_node`
-
-Elimina un nodo (y sus conexiones) del grafo. · ⚠️ destructivo
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `node_id` | string | **sí** | — |
-
-#### `quest_save`
-
-Guarda un blueprint tras editarlo (también reescanea para que el grafo del editor se actualice).
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-
-#### `quest_set_info`
-
-Actualiza el id, título o descripción de una misión.
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `title` | string | no | — |
-| `description` | string | no | — |
-| `quest_id` | string | no | — |
-
-#### `quest_set_rewards`
-
-Fija el array de recompensas de la misión (lista de {label, amount} o diccionarios libres).
-
-| Parámetro | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `path` | string | **sí** | — |
-| `rewards` | array | **sí** | — |
-
-
+Instalación: copia `addons/godot_mcp_extensions/` a tu proyecto (o instala el ZIP desde el panel **Godot MCP → Extensiones**), habilita el plugin y llama `refresh_tools`. `detect_addons` reporta qué addons están presentes; los grupos se activan con `discover_tools {"request": ["dialogic"]}` y `discover_tools {"request": ["quest_weaver"]}`.
 ## Grupo `runtime` — el juego en ejecución (14)
 
 Grupo a demanda. Controla el **juego en ejecución** (se conecta al hub de runtime tras runtime_agent_install + ejecutar el juego). Sin editor una vez el juego está arriba; freeze/step para depurar fotograma a fotograma.

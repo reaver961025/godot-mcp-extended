@@ -14,10 +14,13 @@ import (
 
 	"github.com/reaver961025/godot-mcp-extended/internal/catalog"
 	"github.com/reaver961025/godot-mcp-extended/internal/mcp"
+	"github.com/reaver961025/godot-mcp-extended/internal/skills"
 )
 
 // Hub owns the bridge connection and projects editor tools into the
-// registry.
+// registry. It also relays server→editor panel events (activity, skills,
+// groups, runtime status) and editor→server notifications
+// (mcp.catalog_changed) so both sides stay in sync in real time.
 type Hub struct {
 	mu     sync.Mutex
 	bridge *Bridge
@@ -29,18 +32,137 @@ type Hub struct {
 	// onListChanged is invoked when the catalog changes.
 	onListChanged func()
 
+	// skills exposes the Skills extension listing pushed to the panel.
+	skills *skills.Registry
+
 	// callTimeout bounds each forwarded tool call.
 	callTimeout time.Duration
 }
 
 // NewHub creates a hub for a project. It does not connect yet.
-func NewHub(reg *catalog.Registry, projectPath string, onListChanged func()) *Hub {
+func NewHub(reg *catalog.Registry, projectPath string, onListChanged func(), sk *skills.Registry) *Hub {
 	return &Hub{
 		reg:           reg,
 		projectPath:   projectPath,
 		onListChanged: onListChanged,
+		skills:        sk,
 		callTimeout:   120 * time.Second,
 	}
+}
+
+// AttachPanelEvents wires the editor→server notification path and pushes
+// the first skills/groups snapshots once the bridge is live.
+func (h *Hub) AttachPanelEvents() {
+	h.mu.Lock()
+	b := h.bridge
+	h.mu.Unlock()
+	if b == nil {
+		return
+	}
+	b.SetNotificationHandler(func(method string, params map[string]any) {
+		switch method {
+		case "mcp.catalog_changed":
+			// The editor panel toggled extensions / hot-reloaded: re-pull
+			// the catalog and tell MCP clients via tools/list_changed.
+			go func() {
+				if err := h.Refresh(); err != nil {
+					log.Printf("panel: catalog refresh after change: %v", err)
+				}
+			}()
+		case "mcp.extensions_changed":
+			// Extension enable/disable state changed in the panel.
+			if h.onListChanged != nil {
+				// The catalog refresh above handles the tool list; this is
+				// informational only.
+			}
+		}
+	})
+	h.PushSkillsSnapshot()
+	h.PushGroupsSnapshot()
+}
+
+// PushSkillsSnapshot sends the skills listing to the editor panel.
+func (h *Hub) PushSkillsSnapshot() {
+	h.mu.Lock()
+	b := h.bridge
+	sk := h.skills
+	h.mu.Unlock()
+	if b == nil || sk == nil {
+		return
+	}
+	list := []map[string]any{}
+	for _, s := range sk.List() {
+		name, _ := s.FrontMatter["name"].(string)
+		if name == "" {
+			name = s.Name
+		}
+		desc, _ := s.FrontMatter["description"].(string)
+		list = append(list, map[string]any{
+			"name":        name,
+			"description": desc,
+			"source":      s.Source,
+			"uri":         fmt.Sprintf("skill://%s/SKILL.md", s.Name),
+			"files":       len(s.Files),
+		})
+	}
+	_ = b.Notify("mcp.skills", map[string]any{"skills": list})
+}
+
+// PushGroupsSnapshot sends the group catalog + activation state to the
+// editor panel.
+func (h *Hub) PushGroupsSnapshot() {
+	h.mu.Lock()
+	b := h.bridge
+	reg := h.reg
+	h.mu.Unlock()
+	if b == nil {
+		return
+	}
+	groups := []map[string]any{}
+	for _, g := range reg.ListGroups() {
+		groups = append(groups, map[string]any{
+			"name":        g.Name,
+			"description": g.Description,
+			"keywords":    g.Keywords,
+			"tools":       g.ToolCount,
+			"active":      g.Active,
+		})
+	}
+	_ = b.Notify("mcp.groups", map[string]any{"groups": groups})
+}
+
+// PushRuntimeStatus relays the runtime hub status to the editor panel.
+func (h *Hub) PushRuntimeStatus(status map[string]any) {
+	h.mu.Lock()
+	b := h.bridge
+	h.mu.Unlock()
+	if b == nil {
+		return
+	}
+	_ = b.Notify("mcp.runtime_status", status)
+}
+
+// NotifyPanel relays a raw panel event to the editor.
+func (h *Hub) NotifyPanel(event string, payload map[string]any) {
+	h.mu.Lock()
+	b := h.bridge
+	h.mu.Unlock()
+	if b == nil {
+		return
+	}
+	_ = b.Notify(event, payload)
+}
+
+// ElicitPanel shows a question in the editor panel (panel.elicit) and
+// returns the human's answer.
+func (h *Hub) ElicitPanel(ctx context.Context, params map[string]any) (map[string]any, error) {
+	h.mu.Lock()
+	b := h.bridge
+	h.mu.Unlock()
+	if b == nil {
+		return nil, fmt.Errorf("editor not connected")
+	}
+	return b.Call(ctx, "panel.elicit", params)
 }
 
 // Connect finds a running editor instance and connects. It returns an error
@@ -154,6 +276,8 @@ func (h *Hub) Refresh() error {
 	if h.onListChanged != nil {
 		h.onListChanged()
 	}
+	h.PushSkillsSnapshot()
+	h.PushGroupsSnapshot()
 	log.Printf("bridge: refreshed %d editor tools", registered)
 	return nil
 }
@@ -247,6 +371,9 @@ func (h *Hub) registerEditorTool(t editorToolMeta) error {
 		Schema:      schema,
 		Annotations: annotations,
 		Group:       t.Group,
+		// Editor work (imports, scene saves, batch edits) can run long;
+		// task augmentation is allowed when the client opted into Tasks.
+		TaskSupport: mcp.TaskSupportOptional,
 		Handler:     forward,
 	}
 	// Register (or replace) the entry. Replace semantics keep hot-reload

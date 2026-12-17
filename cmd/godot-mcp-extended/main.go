@@ -1,20 +1,26 @@
 // Command godot-mcp-extended is the MCP server for Godot 4.7+.
 //
-// It exposes three layers of tools to MCP clients:
+// It exposes several layers of tools to MCP clients:
 //
 //  1. Local file tools (project, scripts, search) that need no editor.
-//  2. Meta tools: search_tools, discover_tools, refresh_tools, get_status.
+//  2. Meta tools: search_tools, discover_tools, refresh_tools, get_status,
+//     plus the interactive ask_user tool (elicitation / editor panel / MRTR).
 //  3. Editor tools forwarded over WebSocket to the godot_mcp_extended
-//     addon running inside the Godot editor, including the GDScript
-//     extension suites (Better Terrain, Dialogic, Quest Weaver).
+//     addon running inside the Godot editor, including extension packs
+//     (Better Terrain, Dialogic, Nexus Quest Weaver and any user pack).
 //  4. Runtime tools that control the RUNNING game through a WebSocket hub
 //     the game's autoload agent dials into.
+//
+// Protocol: negotiates 2024-11-05 through 2026-07-28 and implements the
+// official Tasks and Skills extensions plus elicitation (form mode) with a
+// Multi Round-Trip Request fallback for stateless clients.
 //
 // Transports: stdio (default) and streamable HTTP (--transport http|all).
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -23,12 +29,17 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/reaver961025/godot-mcp-extended/internal/bridge"
 	"github.com/reaver961025/godot-mcp-extended/internal/catalog"
 	"github.com/reaver961025/godot-mcp-extended/internal/godotenv"
+	"github.com/reaver961025/godot-mcp-extended/internal/jsonrpc"
+	"github.com/reaver961025/godot-mcp-extended/internal/mcp"
 	"github.com/reaver961025/godot-mcp-extended/internal/runtimehub"
 	"github.com/reaver961025/godot-mcp-extended/internal/server"
+	"github.com/reaver961025/godot-mcp-extended/internal/skills"
+	"github.com/reaver961025/godot-mcp-extended/internal/tasks"
 	"github.com/reaver961025/godot-mcp-extended/internal/tools"
 	"github.com/reaver961025/godot-mcp-extended/internal/transport"
 )
@@ -46,15 +57,19 @@ func (c combinedStatus) Status() map[string]any {
 	return out
 }
 
-var version = "1.5.0"
+var version = "2.0.0"
 
-const instructions = `Godot 4.7+ game development server.
+const instructions = `Godot 4.7+ game development server (MCP 2026-07-28 with Tasks, Skills and elicitation).
 - Use search_tools to find tools by keyword; tools are grouped and on-demand groups must be activated with discover_tools before their tools appear.
 - File tools (list_project_files, read_file, write_file, search_in_project...) work without the editor.
-- Editor tools (scene_*, node_*, script_*, tileset_*, tilemap_*, autotile_*, better_terrain_*, dialogic_*, quest_*) require the Godot editor running with the godot_mcp_extended addon enabled; call refresh_tools after starting it.
-- Tiles: tileset_* edits TileSet resources, tilemap_* draws tiles on TileMapLayer nodes of the open scene, autotile_* paints with Godot terrains and better_terrain_* drives the Better Terrain addon.
-- Addon suites unlock automatically: detect_addons reports which are installed (better_terrain, dialogic, quest_weaver).
-- Runtime tools (runtime_*) control the running game: runtime_install once, then start the game and activate the "runtime" group with discover_tools.`
+- Editor tools (scene_*, node_*, script_*, tileset_*, tilemap_*, autotile_*) require the Godot editor running with the godot_mcp_extended addon enabled; call refresh_tools after starting it.
+- Tiles: tileset_* edits TileSet resources, tilemap_* draws tiles on TileMapLayer nodes of the open scene, autotile_* paints with Godot terrains.
+- Addon extension packs (better_terrain, dialogic, quest_weaver) come from the godot-mcp-extensions repository; detect_addons reports which are installed.
+- ask_user puts a question to the human (MCP elicitation when the client supports it, otherwise the Godot editor panel, otherwise an InputRequiredResult you answer by retrying with requestState).
+- Skills: skills/list + resources/read give reusable Godot workflows (scene building, tiles, runtime testing...).
+- Long-running editor/runtime tools may run as MCP Tasks (poll tasks/get) when your client opted in.
+- Runtime tools (runtime_*) control the running game: runtime_install once, then start the game and activate the "runtime" group with discover_tools.
+- mcp_undo / mcp_redo / mcp_history roll back agent edits (file journal), and the Godot editor panel shows the live agent feed, extension manager and docs.`
 
 func main() {
 	var (
@@ -98,10 +113,19 @@ func main() {
 
 	reg := catalog.New()
 
+	// Skills (official MCP Skills extension): builtin + project skills.
+	sk := skills.New(rootAbs)
+	sk.Rescan()
+
+	// Tasks (official MCP Tasks extension).
+	taskMgr := tasks.NewManager()
+
 	// Local + meta tools.
 	localCtx := &tools.LocalToolsCtx{ProjectRoot: rootAbs, ReadOnly: *readOnly}
 	tools.RegisterLocalTools(reg, localCtx)
 	handler := server.NewHandler(reg, "godot-mcp-extended", version, instructions)
+	handler.Tasks = taskMgr
+	handler.Skills = sk
 
 	// Runtime hub: running games dial in through the autoload agent.
 	rh := runtimehub.New()
@@ -111,15 +135,62 @@ func main() {
 	// no-op: EnsureCatalog runs before any transport binds the real one,
 	// and a nil callback would panic inside Refresh.
 	var onListChanged func() = func() {}
-	hub := bridge.NewHub(reg, rootAbs, func() { onListChanged() })
+	hub := bridge.NewHub(reg, rootAbs, func() { onListChanged() }, sk)
 	// get_godot_version falls back to the connected editor's engine version.
 	localCtx.EditorVersion = hub.GodotVersion
 	tools.SetRefreshHook(hub.Refresh)
+
+	// Interactive hooks for ask_user: elicitation goes through the client
+	// session (wired by transports); the editor fallback goes through the
+	// bridge panel.
+	handler.EditorAsker = func(c context.Context, params map[string]any) (map[string]any, error) {
+		return hub.ElicitPanel(c, params)
+	}
+	handler.OnServerEvent = func(kind string, payload map[string]any) {
+		// Relay server events (activity, groups, elicitations) to the
+		// editor panel feed.
+		payload["event"] = kind
+		payload["ts"] = time.Now().UnixMilli()
+		hub.NotifyPanel("mcp.panel_event", payload)
+	}
+	// Task transitions are mirrored as notifications/tasks toward MCP
+	// clients through both transports.
+	taskMgr.SetNotify(func(_ mcp.TaskSnapshot) { notifyTasks(taskMgr) })
+
 	tools.RegisterMetaTools(reg, combinedStatus{hub, rh}, func() { onListChanged() })
+	tools.RegisterInteractiveTools(reg, &tools.InteractiveHooks{
+		ElicitToClient:     handler.ElicitationToClient,
+		AskEditor:          handler.AskEditor,
+		CreateContinuation: func(inputRequests map[string]any) string { return handler.CreateContinuationToken(inputRequests) },
+		EditorConnected: func() bool {
+			st := hub.Status()
+			conn, _ := st["editor_connected"].(bool)
+			return conn
+		},
+	})
 	tools.RegisterRuntimeTools(reg, rh, rootAbs, hub)
+
+	// get_status enrichment: interactive capabilities of this build.
+	tools.SetInteractiveStatus(func() map[string]any {
+		st := hub.Status()
+		connected, _ := st["editor_connected"].(bool)
+		skillCount := 0
+		for range sk.List() {
+			skillCount++
+		}
+		return map[string]any{
+			"ask_user_targets": []string{"client", "editor"},
+			"editor_panel":     connected,
+			"skills":           skillCount,
+		}
+	})
+
+	// Runtime status changes flow to the editor panel live.
+	rh.SetStatusNotify(func(status map[string]any) { hub.PushRuntimeStatus(status) })
 
 	// Best-effort initial catalog load (editor may not be running yet).
 	hub.EnsureCatalog()
+	hub.AttachPanelEvents()
 
 	switch *transport_ {
 	case "stdio":
@@ -140,6 +211,28 @@ func main() {
 	}
 }
 
+// notifyTasks broadcasts notifications/tasks to MCP clients through both
+// transports (a task may be polled from any connection).
+func notifyTasks(mgr *tasks.Manager) {
+	for _, snap := range mgr.List() {
+		raw, err := json.Marshal(jsonrpc.Notification{
+			JSONRPC: "2.0",
+			Method:  "notifications/tasks",
+			Params:  mustRaw(snap),
+		})
+		if err != nil {
+			continue
+		}
+		transport.BroadcastStdioRaw(raw)
+		if httpNotify != nil {
+			httpNotify(raw)
+		}
+	}
+}
+
+// httpNotify is bound when the HTTP transport starts.
+var httpNotify func(raw []byte)
+
 // startHTTP validates the bind address/token combination and starts the
 // HTTP server. When block is true it waits for the context to end.
 func startHTTP(ctx context.Context, handler *server.Handler, addr, token string, block bool) {
@@ -147,6 +240,7 @@ func startHTTP(ctx context.Context, handler *server.Handler, addr, token string,
 		log.Fatalf("refusing to bind HTTP on non-loopback %s without --token", addr)
 	}
 	httpServer := transport.NewHTTPServer(handler, addr, token)
+	httpNotify = httpServer.NotifyAllRaw
 	handler.OnToolsListChanged = httpServer.NotifyToolsListChanged
 	go func() {
 		if err := httpServer.Start(); err != nil {
@@ -158,6 +252,11 @@ func startHTTP(ctx context.Context, handler *server.Handler, addr, token string,
 		<-ctx.Done()
 		_ = httpServer.Shutdown(context.Background())
 	}
+}
+
+func mustRaw(v any) json.RawMessage {
+	raw, _ := json.Marshal(v)
+	return raw
 }
 
 func isLoopback(addr string) bool {

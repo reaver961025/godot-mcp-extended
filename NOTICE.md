@@ -14,11 +14,14 @@ the client, a keyword-ranking `search_tools` meta-tool, and GDScript
 extension suites — are common building blocks that are re-implemented here
 independently.
 
-## Companion addons (not bundled)
+## Companion addons (not bundled; suites live in the extensions pack)
 
-The tool suites in `addons/godot_mcp_extended/extensions/builtin/` only
-call the public APIs of these addons when they are installed in your
-project. They are **not** distributed with this repository:
+Since 2.0, the tool suites for third-party addons moved out of this
+repository into the official extension pack
+([godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions)).
+Those suites only call the public APIs of these addons when they are
+installed in your project. The addons are **not** distributed with either
+repository:
 
 - **[Portponky/better-terrain](https://github.com/Portponky/better-terrain)**
   (Unlicense / public domain)

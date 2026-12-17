@@ -24,6 +24,7 @@ var _thread_started_ms := 0
 var _stop := false
 var _jobs := []           # main-thread jobs: {peer, id, method, params}
 var _replies := []        # responses from main thread, consumed by the thread
+var _notify_queue := []   # notification methods the main thread wants pushed
 
 # Consecutive thread restarts inside the watchdog window; a burst means the
 # whole instance is broken (script reload corrupted the bytecode the running
@@ -36,11 +37,24 @@ signal rebuild_requested
 var _restart_count := 0
 var _restart_window_ms := 0
 
+# Editor services: the file journal (child node) and the panel bus at
+# /root/GodotMCPPanelBus. The plugin wires editor_undo_redo so scene
+# mutations become undoable editor actions (Ctrl+Z).
+var editor_undo_redo: EditorUndoRedoManager = null
+var _history: Node = null
+
 
 func _ready() -> void:
 	_registry = MCPToolRegistry.new()
 	_token = _generate_token()
 	_register_builtin_commands()
+	_history = load("res://addons/godot_mcp_extended/core/history.gd").new()
+	_history.name = "MCPHistory"
+	add_child(_history)
+	var bus := MCPPanelBus.instance()
+	if bus != null:
+		_history.call("set_bus", bus)
+		bus.set_meta("mcp_server", self)
 	if _start_listening():
 		_thread = Thread.new()
 		_thread.start(_pump)
@@ -180,6 +194,7 @@ func _pump() -> void:
 				_peers.erase(peer)
 				_mutex.unlock()
 		_drain_replies()
+		_drain_notifications()
 		OS.delay_msec(10)
 
 
@@ -218,7 +233,7 @@ func _handle_frame(peer: WebSocketPeer, text: String) -> bool:
 			_send(peer, {
 				"authed": true,
 				"godot_version": Engine.get_version_info().get("string", ""),
-				"version": "1.0.0",
+				"version": "2.0.0",
 				"project_path": MCPRegistryEntry.project_key(),
 			})
 			return true
@@ -232,6 +247,15 @@ func _handle_frame(peer: WebSocketPeer, text: String) -> bool:
 	var method := String(msg.get("method", ""))
 	if method.is_empty():
 		_send(peer, _error(id, -32600, "invalid request"))
+		return true
+	if id == null:
+		# Notification frame from the Go server: panel feed. Queued to the
+		# main thread; no reply is ever sent.
+		var nparams: Dictionary = msg.get("params", {}) if typeof(msg.get("params")) == TYPE_DICTIONARY else {}
+		_mutex.lock()
+		_jobs.append({"peer": peer, "id": null, "method": method, "params": nparams, "notification": true})
+		_mutex.unlock()
+		call_deferred("_drain_jobs")
 		return true
 
 	# Thread-safe meta tools: pure registry reads, no editor API.
@@ -291,25 +315,52 @@ func _drain_replies() -> void:
 
 # ---- main thread: executes tool calls ------------------------------------
 
+var _draining := false
+
+
 func _drain_jobs() -> void:
+	# An awaited job (panel.elicit) suspends this coroutine; a re-entrant
+	# drain would process later jobs out of order, so guard it.
+	if _draining:
+		return
+	_draining = true
 	_mutex.lock()
 	var jobs: Array = _jobs.duplicate()
 	_jobs.clear()
 	_mutex.unlock()
 	for job in jobs:
+		if job.get("notification", false):
+			_route_notification(String(job["method"]), job["params"])
+			continue
 		var peer: WebSocketPeer = job["peer"]
+		var method := String(job["method"])
+		var started_ms := Time.get_ticks_msec()
+		var step_id := -1
+		var mutating: bool = not _registry.call("is_read_only", method)
+		if mutating and _history != null:
+			step_id = _history.call("begin_step", method, method, job["params"])
 		var result = null
-		if String(job["method"]) == "refresh":
+		if method == "refresh":
 			result = _refresh_extensions()
 		else:
-			result = _registry.call_tool(String(job["method"]), job["params"])
-		if typeof(result) != TYPE_DICTIONARY:
-			# A runtime error inside the handler aborts its call chain; report
-			# a clean envelope instead of stringifying null.
+			result = _registry.call_tool(method, job["params"])
+		if result == null or typeof(result) == TYPE_NIL:
 			result = {"success": false, "error": "handler failed (see editor log)", "code": "INTERNAL"}
+		elif typeof(result) != TYPE_DICTIONARY:
+			# A suspended coroutine (async handler such as panel.elicit): wait
+			# for the human to answer; the editor frame keeps rendering, only
+			# further MCP jobs queue behind this one.
+			result = await result
+			if typeof(result) != TYPE_DICTIONARY:
+				result = {"success": false, "error": "async handler failed", "code": "INTERNAL"}
+		if mutating and _history != null and step_id >= 0:
+			_history.call("finish_step", step_id)
+		var ok := bool(result.get("success", false))
+		_bus_record(method, ok, Time.get_ticks_msec() - started_ms, String(result.get("error", "")))
 		_mutex.lock()
 		_replies.append({"peer": peer, "payload": _result(job["id"], result)})
 		_mutex.unlock()
+	_draining = false
 
 
 func _load_extensions() -> void:
@@ -332,6 +383,67 @@ func _error(id, code: int, message: String) -> Dictionary:
 	return {"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}
 
 
+# Push a notification frame to every authed Go client (mcp.catalog_changed
+# after panel-driven extension changes so MCP clients see the new catalog).
+func _notify_catalog_changed() -> void:
+	_mutex.lock()
+	_notify_queue.append("mcp.catalog_changed")
+	_mutex.unlock()
+
+
+func _drain_notifications() -> void:
+	_mutex.lock()
+	var methods: Array = _notify_queue.duplicate()
+	_notify_queue.clear()
+	_mutex.unlock()
+	if methods.is_empty():
+		return
+	_mutex.lock()
+	var targets: Array = []
+	for peer in _peers.keys():
+		if _peers[peer].get("authed", false):
+			targets.append(peer)
+	_mutex.unlock()
+	for method in methods:
+		var frame := {"jsonrpc": "2.0", "method": method}
+		for peer in targets:
+			_send(peer, frame)
+
+
+# ---- panel integration ----------------------------------------------------
+
+## Route a notification frame from the Go server to the panel bus and the
+## dedicated catalog/status snapshots.
+func _route_notification(method: String, params: Dictionary) -> void:
+	var bus := MCPPanelBus.instance()
+	if bus == null:
+		return
+	match method:
+		"mcp.panel_event":
+			bus.call("emit_event", String(params.get("event", "activity")), params)
+		"mcp.skills":
+			bus.call("set_skills", params.get("skills", []))
+		"mcp.groups":
+			bus.call("set_groups", params.get("groups", []))
+		"mcp.runtime_status":
+			bus.call("set_runtime_status", params)
+		_:
+			bus.call("emit_event", method.trim_prefix("mcp."), params)
+
+
+## Record one executed call in the panel activity feed (best effort).
+func _bus_record(method: String, ok: bool, duration_ms: int, error: String) -> void:
+	var bus := MCPPanelBus.instance()
+	if bus == null:
+		return
+	bus.call("record_call", method, ok, duration_ms, "agent", error)
+
+
+## Editor undo manager handed to command suites for undoable actions.
+func get_undo_redo() -> EditorUndoRedoManager:
+	return editor_undo_redo
+
+
 func _register_builtin_commands() -> void:
 	for script_path in [
 		"res://addons/godot_mcp_extended/commands/scene_commands.gd",
@@ -340,6 +452,8 @@ func _register_builtin_commands() -> void:
 		"res://addons/godot_mcp_extended/commands/editor_commands.gd",
 		"res://addons/godot_mcp_extended/commands/project_commands.gd",
 		"res://addons/godot_mcp_extended/commands/runtime_commands.gd",
+		"res://addons/godot_mcp_extended/commands/history_commands.gd",
+		"res://addons/godot_mcp_extended/commands/panel_commands.gd",
 	]:
 		var cmd = load(script_path).new()
 		cmd.register(_registry, self)

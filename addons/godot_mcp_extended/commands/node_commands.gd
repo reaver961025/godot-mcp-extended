@@ -4,7 +4,11 @@ extends RefCounted
 ## nodes of the open scene.
 
 
-func register(registry: MCPToolRegistry, _server: Node) -> void:
+var server: Node = null
+
+
+func register(registry: MCPToolRegistry, server_ref: Node) -> void:
+	server = server_ref
 	registry.add("node.create", _create,
 		MCPToolOptions.new() \
 			.with_description("Add a node to the open scene under a parent (default root).") \
@@ -182,11 +186,16 @@ func _create(params: Dictionary) -> Dictionary:
 		return {"success": false, "error": "unknown class %s" % node_type, "code": "UNKNOWN_CLASS"}
 	var node: Node = ClassDB.instantiate(node_type)
 	node.name = String(params.get("name", node_type))
-	parent.add_child(node)
-	node.owner = root
-	if typeof(params.get("properties")) == TYPE_DICTIONARY:
-		for prop in params["properties"]:
-			node.set(prop, _decode_value(params["properties"][prop]))
+	var do_cb := func() -> void:
+		parent.add_child(node)
+		node.owner = root
+		if typeof(params.get("properties")) == TYPE_DICTIONARY:
+			for prop in params["properties"]:
+				node.set(prop, _decode_value(params["properties"][prop]))
+	var undo_cb := func() -> void:
+		if is_instance_valid(node) and node.get_parent() == parent:
+			parent.remove_child(node)
+	MCPSceneUtil.undoable(server, "MCP node.create %s" % node.name, root, do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true, "path": _rel(node)}
 
@@ -195,8 +204,21 @@ func _delete(params: Dictionary) -> Dictionary:
 	var node := _find(String(params.get("path", "")))
 	if node == null or node == _scene_root():
 		return {"success": false, "error": "node not found (or is root)", "code": "NODE_NOT_FOUND"}
-	node.get_parent().remove_child(node)
-	node.queue_free()
+	var parent := node.get_parent()
+	var old_index := node.get_index()
+	var do_cb := func() -> void:
+		if is_instance_valid(node) and node.get_parent() == parent:
+			parent.remove_child(node)
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+	var undo_cb := func() -> void:
+		if is_instance_valid(node):
+			parent.add_child(node)
+			parent.move_child(node, old_index)
+			node.process_mode = Node.PROCESS_MODE_INHERIT
+	MCPSceneUtil.undoable(server, "MCP node.delete %s" % node.name, _scene_root(), do_cb, undo_cb)
+	if server == null:
+		# No undo manager (headless/test): free like before.
+		node.queue_free()
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true}
 
@@ -212,7 +234,16 @@ func _set_property(params: Dictionary) -> Dictionary:
 	var node := _find(String(params.get("path", "")))
 	if node == null:
 		return {"success": false, "error": "node not found", "code": "NODE_NOT_FOUND"}
-	node.set(String(params.get("property", "")), _decode_value(params.get("value")))
+	var prop := String(params.get("property", ""))
+	var old_value = node.get(prop)
+	var new_value = _decode_value(params.get("value"))
+	var do_cb := func() -> void:
+		if is_instance_valid(node):
+			node.set(prop, new_value)
+	var undo_cb := func() -> void:
+		if is_instance_valid(node):
+			node.set(prop, old_value)
+	MCPSceneUtil.undoable(server, "MCP node.set_property %s.%s" % [node.name, prop], _scene_root(), do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true}
 
@@ -255,7 +286,15 @@ func _set_script(params: Dictionary) -> Dictionary:
 	var script_path := String(params.get("script_path", ""))
 	if not ResourceLoader.exists(script_path):
 		return {"success": false, "error": "script not found", "code": "NOT_FOUND"}
-	node.set_script(load(script_path))
+	var old_script: Script = node.get_script()
+	var new_script: Script = load(script_path)
+	var do_cb := func() -> void:
+		if is_instance_valid(node):
+			node.set_script(new_script)
+	var undo_cb := func() -> void:
+		if is_instance_valid(node):
+			node.set_script(old_script)
+	MCPSceneUtil.undoable(server, "MCP node.set_script %s" % node.name, _scene_root(), do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true}
 
@@ -277,8 +316,13 @@ func _duplicate(params: Dictionary) -> Dictionary:
 	var dup := node.duplicate()
 	var base := String(params.get("new_name", "%s_copy" % node.name))
 	dup.name = _unique_child_name(parent, base)
-	parent.add_child(dup)
-	_set_owner_recursive(dup, root)
+	var do_cb := func() -> void:
+		parent.add_child(dup)
+		_set_owner_recursive(dup, root)
+	var undo_cb := func() -> void:
+		if is_instance_valid(dup) and dup.get_parent() == parent:
+			parent.remove_child(dup)
+	MCPSceneUtil.undoable(server, "MCP node.duplicate %s" % dup.name, root, do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true, "path": _rel(dup)}
 
@@ -291,7 +335,14 @@ func _rename(params: Dictionary) -> Dictionary:
 	var new_name := _unique_child_name(parent, String(params.get("new_name", "")))
 	if new_name.is_empty():
 		return {"success": false, "error": "empty new_name", "code": "INVALID_PARAMS"}
-	node.name = new_name
+	var old_name := String(node.name)
+	var do_cb := func() -> void:
+		if is_instance_valid(node):
+			node.name = new_name
+	var undo_cb := func() -> void:
+		if is_instance_valid(node):
+			node.name = old_name
+	MCPSceneUtil.undoable(server, "MCP node.rename %s" % old_name, _scene_root(), do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true, "path": _rel(node), "name": new_name}
 
@@ -317,13 +368,26 @@ func _reparent(params: Dictionary) -> Dictionary:
 		t2 = n2.global_transform
 	elif keep and n3 != null:
 		t3 = n3.global_transform
-	node.get_parent().remove_child(node)
-	new_parent.add_child(node)
-	if keep and n2 != null:
-		n2.global_transform = t2
-	elif keep and n3 != null:
-		n3.global_transform = t3
-	_set_owner_recursive(node, root)
+	var old_parent := node.get_parent()
+	var old_index := node.get_index()
+	var do_cb := func() -> void:
+		if not is_instance_valid(node):
+			return
+		old_parent.remove_child(node)
+		new_parent.add_child(node)
+		if keep and n2 != null:
+			n2.global_transform = t2
+		elif keep and n3 != null:
+			n3.global_transform = t3
+		_set_owner_recursive(node, root)
+	var undo_cb := func() -> void:
+		if not is_instance_valid(node):
+			return
+		new_parent.remove_child(node)
+		old_parent.add_child(node)
+		old_parent.move_child(node, old_index)
+		_set_owner_recursive(node, root)
+	MCPSceneUtil.undoable(server, "MCP node.reparent %s" % node.name, root, do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true, "path": _rel(node)}
 
@@ -336,7 +400,14 @@ func _move_child(params: Dictionary) -> Dictionary:
 	var index := int(params.get("index", 0))
 	if index < 0 or index >= parent.get_child_count():
 		return {"success": false, "error": "index out of range", "code": "INVALID_PARAMS"}
-	parent.move_child(node, index)
+	var old_index := node.get_index()
+	var do_cb := func() -> void:
+		if is_instance_valid(node) and node.get_parent() == parent:
+			parent.move_child(node, index)
+	var undo_cb := func() -> void:
+		if is_instance_valid(node) and node.get_parent() == parent:
+			parent.move_child(node, old_index)
+	MCPSceneUtil.undoable(server, "MCP node.move_child %s" % node.name, _scene_root(), do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true, "index": index}
 
@@ -390,6 +461,13 @@ func _connect_signal(params: Dictionary) -> Dictionary:
 	var err := node.connect(sig, callable, flags)
 	if err != OK:
 		return {"success": false, "error": "connect failed (code %d)" % err, "code": "CONNECT_FAILED"}
+	var do_cb := func() -> void:
+		if is_instance_valid(node) and is_instance_valid(target) and not node.is_connected(sig, callable):
+			node.connect(sig, callable, flags)
+	var undo_cb := func() -> void:
+		if is_instance_valid(node) and node.is_connected(sig, callable):
+			node.disconnect(sig, callable)
+	MCPSceneUtil.undoable(server, "MCP node.connect_signal %s.%s" % [node.name, sig], _scene_root(), do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true, "signal": sig, "target": String(params.get("target", "")), "method": method}
 
@@ -403,7 +481,13 @@ func _disconnect_signal(params: Dictionary) -> Dictionary:
 	var callable := Callable(target, String(params.get("method", "")))
 	if not node.is_connected(sig, callable):
 		return {"success": false, "error": "not connected", "code": "NOT_CONNECTED"}
-	node.disconnect(sig, callable)
+	var do_cb := func() -> void:
+		if is_instance_valid(node) and node.is_connected(sig, callable):
+			node.disconnect(sig, callable)
+	var undo_cb := func() -> void:
+		if is_instance_valid(node) and is_instance_valid(target) and not node.is_connected(sig, callable):
+			node.connect(sig, callable, ConnectFlags.CONNECT_PERSIST)
+	MCPSceneUtil.undoable(server, "MCP node.disconnect_signal %s.%s" % [node.name, sig], _scene_root(), do_cb, undo_cb)
 	EditorInterface.mark_scene_as_unsaved()
 	return {"success": true}
 

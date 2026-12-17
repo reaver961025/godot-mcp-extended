@@ -15,9 +15,9 @@ import (
 )
 
 type regEntry struct {
-	ProjectPath string `json:"project_path"`
-	Port        int    `json:"port"`
-	TokenPath   string `json:"token_path"`
+	ProjectPath string  `json:"project_path"`
+	Port        int     `json:"port"`
+	TokenPath   string  `json:"token_path"`
 	PID         float64 `json:"pid"`
 }
 

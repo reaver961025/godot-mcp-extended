@@ -46,6 +46,13 @@ type Refresher interface {
 // re-pull; kept as a package var to avoid an import cycle with the bridge.
 var refreshHook func() error
 
+// interactiveStatus, when set, enriches get_status with the interactive
+// capabilities of the current build (skills count, editor panel link).
+var interactiveStatus func() map[string]any
+
+// SetInteractiveStatus wires the get_status enrichment.
+func SetInteractiveStatus(fn func() map[string]any) { interactiveStatus = fn }
+
 // SetRefreshHook wires the bridge refresh into refresh_tools.
 func SetRefreshHook(hook func() error) { refreshHook = hook }
 
@@ -103,8 +110,8 @@ func RegisterMetaTools(reg *catalog.Registry, status StatusProvider, onListChang
 			"type": "object",
 			"properties": map[string]any{
 				"request": map[string]any{
-					"type": "array",
-					"items": map[string]any{"type": "string"},
+					"type":        "array",
+					"items":       map[string]any{"type": "string"},
 					"description": "Group names or keywords to activate (empty to just list).",
 				},
 				"activate": map[string]any{
@@ -135,7 +142,7 @@ func RegisterMetaTools(reg *catalog.Registry, status StatusProvider, onListChang
 		Description: "Re-pull the tool catalog from the Godot editor addon. Use after adding " +
 			"or hot-reloading a GDScript extension in the editor so its tools appear without " +
 			"restarting the MCP server.",
-		Schema: map[string]any{"type": "object"},
+		Schema:  map[string]any{"type": "object"},
 		Handler: func(raw json.RawMessage) (*mcp.CallToolResult, error) { return handleRefreshTools(status) },
 		Local:   true,
 		Annotations: &mcp.ToolAnnotations{
@@ -158,6 +165,17 @@ func RegisterMetaTools(reg *catalog.Registry, status StatusProvider, onListChang
 			status["visible_tools"] = len(reg.VisibleTools())
 			status["total_tools"] = len(reg.AllTools())
 			status["groups"] = reg.ListGroups()
+			// Protocol capabilities of this build (MCP 2026-07-28).
+			status["protocol"] = map[string]any{
+				"latest_version": mcp.LATEST_PROTOCOL_VERSION,
+				"tasks":          true,
+				"skills":         true,
+				"elicitation":    true,
+				"mcp_undo_redo":  true,
+			}
+			if interactiveStatus != nil {
+				status["interactive"] = interactiveStatus()
+			}
 			rawStatus, _ := json.MarshalIndent(status, "", "  ")
 			return mcp.TextResult(string(rawStatus)), nil
 		},

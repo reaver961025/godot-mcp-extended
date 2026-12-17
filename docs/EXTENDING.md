@@ -1,10 +1,20 @@
-# Extending godot-mcp-extended with GDScript
+# Extender godot-mcp-extended con GDScript
 
-Adding your own tools requires **no changes to the Go server**: drop a GDScript file with a `class_name` that extends `MCPExtension` anywhere in your project. The addon discovers it via Godot's global class list on startup (and on every `refresh_tools` call, which gives you hot reload).
+Añadir tus propias herramientas **no requiere cambios en el servidor Go**: basta con soltar un archivo GDScript con `class_name` que extienda `MCPExtension` en una de las ubicaciones que el addon escanea. El addon lo descubre al arrancar y en cada llamada a `refresh_tools` (hot reload). Los derechos de habilitación/deshabilitación por suite viven en `res://.godot-mcp/extensions.cfg` (el panel del editor los gestiona).
 
-## Minimal example
+## Ubicaciones de descubrimiento (2.0)
 
-`my_gameplay_tools.gd`:
+| Ubicación | Uso |
+| --- | --- |
+| `res://addons/godot_mcp_extended/extensions/**` | Suites builtin del core (motor, tiles nativos...). |
+| `res://addons/*/mcp_extensions/**` | **Packs instalables** (p. ej. el pack oficial [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) con Better Terrain, Dialogic y Nexus Quest Weaver). |
+| `res://mcp_extensions/**` | Suites sueltas del proyecto. |
+
+Además del escaneo por directorio, cualquier clase global con `base = MCPExtension` se descubre por la lista de clases del editor, así que también valen scripts colocados en cualquier otra carpeta del proyecto.
+
+## Ejemplo mínimo
+
+`my_gameplay_tools.gd` (en cualquier carpeta del proyecto):
 
 ```gdscript
 @tool
@@ -23,77 +33,95 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 				},
 			}) \
 			.with_group("gameplay", "Project-specific gameplay tools", ["enemy", "wave", "spawn"]))
-	# ...more registry.add() calls
+	# ...más registry.add()
 
 
 func _spawn_wave(params: Dictionary) -> Dictionary:
 	var size := int(params.get("size", 5))
-	# Call your own game systems here.
+	# Llama aquí a tus sistemas del juego.
 	return {"success": true, "spawned": size}
 ```
 
-After adding (or editing) the file, call `refresh_tools` from your AI client; the extension's tools appear in `search_tools` / `tools/list` immediately.
+Tras añadir (o editar) el archivo, llama a `refresh_tools` desde tu cliente IA; las herramientas de la extensión aparecen al instante en `search_tools` / `tools/list`.
 
-## Reference
+## Empaquetar un pack instalable
+
+1. Crea el addon `addons/mi_pack/mcp_extensions/` con una o varias suites.
+2. (Opcional) `plugin.cfg` + `plugin.gd` mínimos para gestionar el pack desde la UI de Godot — el loader no los necesita.
+3. Opcional: crea un ZIP del repo para que el panel del editor pueda instalarlo por URL (el panel admite archives con carpeta raíz, tipo GitHub).
+
+## Referencia
 
 ### `MCPExtension`
 
-| Member | Meaning |
+| Miembro | Significado |
 | --- | --- |
-| `register(registry: MCPToolRegistry, server: Node)` | Override. Register every tool here. `server` is the editor-side MCP server node (for advanced uses). |
-| `MCPExtension.load_all(registry, server)` (static) | What the addon calls; you normally never call it yourself. |
+| `register(registry: MCPToolRegistry, server: Node)` | Sobrescríbelo. Registra aquí todas tus herramientas. `server` es el nodo MCP del editor (usa `server.get_undo_redo()` para acciones deshacibles). |
+| `MCPExtension.load_all(registry, server)` (static) | Lo llama el addon; normalmente no lo invocas tú. |
+| `MCPExtension.set_disabled(path, disabled)` (static) | Habilita/deshabilita una suite escribiendo `res://.godot-mcp/extensions.cfg`. |
+| `MCPExtension.DISABLED_CONFIG` (const) | Ruta del archivo de estado. |
 
 ### `MCPToolRegistry.add(method, handler, options) -> bool`
 
-- `method` — the dotted tool id, e.g. `"gameplay.spawn_wave"`. Exposed to MCP clients as `gameplay_spawn_wave`. Avoid the built-in prefixes (`scene.`, `node.`, `script.`, `editor.`, `terrain.`, `dialogic.`, `quest.`) unless you are replacing one.
-- `handler` — `func(params: Dictionary) -> Dictionary`. Params arrive as plain JSON types (floats for numbers; arrays of `[x, y]` for vectors). Return a Dictionary; `"success"` is forced to `true` if absent. On failure return `{"success": false, "error": "...", "code": "..."}`.
-- `options` — `MCPToolOptions` (below). Returns `false` (and warns) on duplicate method names — first registered wins.
+- `method` — el id punteado de la herramienta, p. ej. `"gameplay.spawn_wave"`. Los clientes MCP la ven como `gameplay_spawn_wave`. Evita los prefijos builtin (`scene.`, `node.`, `script.`, `editor.`, `project.`, `panel.`, `mcp.`) salvo que estés reemplazando uno.
+- `handler` — `func(params: Dictionary) -> Dictionary`. Los parámetros llegan como tipos JSON planos (flotantes para números; arrays de `[x, y]` para vectores). Devuelve un Dictionary; `"success"` se fuerza a `true` si falta. En fallo devuelve `{"success": false, "error": "...", "code": "..."}`.
+- `options` — `MCPToolOptions` (abajo). Devuelve `false` (y avisa) en nombres duplicados — gana el primero.
 
-### `MCPToolOptions` (all chainable, return `self`)
+### `MCPToolOptions` (todos encadenables, devuelven `self`)
 
-| Method | Effect |
+| Método | Efecto |
 | --- | --- |
-| `with_description(text)` | Shown to the model in `tools/list` and `search_tools`. |
-| `with_schema(json_schema)` | JSON Schema for the params object. |
-| `with_group(name, desc, keywords)` | Put the tool in an on-demand group (hidden until `discover_tools` activates it). Keywords also feed `search_tools`. Omit for an always-visible tool. |
-| `mark_read_only()` | Sets the MCP `readOnlyHint` annotation. |
-| `mark_destructive()` | Sets the `destructiveHint` annotation. |
-| `mark_idempotent()` | Sets the `idempotentHint` annotation. |
+| `with_description(text)` | Se muestra al modelo en `tools/list` y `search_tools`. |
+| `with_schema(json_schema)` | JSON Schema de los parámetros. |
+| `with_group(name, desc, keywords)` | Mete la herramienta en un grupo a demanda (oculto hasta `discover_tools`). Las keywords alimentan `search_tools`. Omítelo para una herramienta siempre visible. |
+| `mark_read_only()` | Anotación MCP `readOnlyHint` (también evita que la llamada genere entrada en el journal de undo). |
+| `mark_destructive()` | Anotación `destructiveHint`. |
+| `mark_idempotent()` | Anotación `idempotentHint`. |
 
-### Handler conventions
+### Convenciones de handlers
 
-- Handlers run on the **editor main thread** — you can safely use `EditorInterface`, the scene tree and resources. Keep them fast; slow handlers block the editor frame.
-- Return values must be JSON-serializable: dictionaries, arrays, strings, numbers, booleans. Convert Godot types yourself (e.g. `{"x": v.x, "y": v.y}` for a Vector2).
-- If your extension depends on another addon, check for it in `register()` (or at call time, like the builtin suites do) and return a clean `UNSUPPORTED` envelope instead of failing to parse — see `addons/godot_mcp_extended/extensions/builtin/better_terrain_suite.gd` for the pattern.
+- Los handlers corren en el **hilo principal del editor** — puedes usar `EditorInterface`, el árbol de escenas y recursos con seguridad. Mantenlos rápidos; un handler lento bloquea el frame del editor.
+- Los valores de retorno deben ser JSON-serializables: diccionarios, arrays, strings, números, booleanos. Convierte tú los tipos de Godot (p. ej. `{"x": v.x, "y": v.y}` para un Vector2).
+- Si tu extensión depende de otro addon, compruébalo en `register()` (o al llamar, como hacen las suites builtin) y devuelve un sobre limpio `UNSUPPORTED` en vez de fallar al parsear — mira cualquier suite del [pack godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions) como patrón.
+- Si tu handler es asíncrono (p. ej. espera al usuario en el panel), decláralo `async`-style: el dispatcher del editor hace `await` del resultado automáticamente (ver `panel.elicit`).
 
-## The builtin suites as templates
+## Undo/redo y journal
 
-| File | Shows |
+Cada llamada que no sea read-only pasa por el journal de archivos (`MCPHistory`): se toman snapshots de los archivos candidatos antes y después, y solo se registran los que cambiaron. Puedes apoyarte en el mismo mecanismo:
+
+- `server.get_undo_redo()` devuelve el `EditorUndoRedoManager` — envuelve mutaciones de árbol de nodos con `MCPSceneUtil.undoable(server, nombre, contexto, do_cb, undo_cb)` para que Ctrl+Z funcione.
+- Las escrituras a disco que hagas desde tu suite entran al journal automáticamente si la llamada declara las rutas en sus parámetros (por ejemplo `"path": "res://..."`).
+
+## Las suites builtin como plantillas
+
+| Archivo | Muestra |
 | --- | --- |
-| `extensions/builtin/better_terrain_suite.gd` | Tool suite over another addon's autoload: terrains, categories, peering rules, symmetry and terrain painting. |
-| `extensions/builtin/tileset_suite.gd`, `tilemap_suite.gd`, `autotile_suite.gd` | TileSet resources, TileMapLayer drawing and Godot terrain painting as three on-demand groups. |
-| `extensions/builtin/dialogic_suite.gd` | Text-file tools (`.dtl`), resource tools (`.dch`), project-settings variables. |
-| `extensions/builtin/quest_weaver_suite.gd` | Binary resources (`.quest`) via `load`/`ResourceSaver`; graph node/connection editing. |
+| `extensions/builtin/tileset_suite.gd`, `tilemap_suite.gd`, `autotile_suite.gd` | Recursos TileSet, dibujo en TileMapLayer y pintura con terrenos de Godot como tres grupos a demanda. |
+| `extensions/builtin/resource_suite.gd` | Creación/edición genérica de recursos con tipos complejos. |
+| `extensions/builtin/shader_suite.gd` / `visual_shader_suite.gd` | Edición de shaders y grafos visuales. |
+| Pack [godot-mcp-extensions](https://github.com/reaver961025/godot-mcp-extensions): `better_terrain_suite.gd` | Suite sobre el autoload de otro addon: terrenos, categorías, peering, simetría y pintura. |
+| Pack: `dialogic_suite.gd` | Herramientas de archivos de texto (.dtl), recursos (.dch) y variables de project settings. |
+| Pack: `quest_weaver_suite.gd` | Recursos binarios (.quest) vía `load`/`ResourceSaver`; edición de grafos y conexiones. |
 
-## Testing your extension
+## Probar tu extensión
 
 ```gdscript
-# From the editor: run in the Output panel or via script.run_snippet
+# Desde el editor: pégalo en el panel Output o usa script.run_snippet
 var reg := MCPToolRegistry.new()
 var loaded := MCPExtension.load_all(reg, null)
 print(loaded)
 for t in reg.tool_meta_list():
-    print(t)
+	print(t)
 ```
 
-Or headless:
+O headless:
 
 ```bash
-godot --headless --path /your/game --script - <<'EOF'
+godot --headless --path /tu/juego --script - <<'EOF'
 extends SceneTree
 func _init():
-    var reg := MCPToolRegistry.new()
-    print(MCPExtension.load_all(reg, null))
-    quit()
+	var reg := MCPToolRegistry.new()
+	print(MCPExtension.load_all(reg, null))
+	quit()
 EOF
 ```

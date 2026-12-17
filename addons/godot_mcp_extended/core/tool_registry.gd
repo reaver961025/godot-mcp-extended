@@ -116,6 +116,19 @@ func tool_meta_list() -> Array:
 	return out
 
 
+## True when the tool declared the readOnly annotation: the dispatch
+## wrapper uses it to decide whether an edit belongs in the file journal.
+func is_read_only(method: String) -> bool:
+	var m := method
+	if _aliases.has(m):
+		m = _aliases[m]
+	if not _tools.has(m):
+		return false
+	var meta: Dictionary = _tools[m]["meta"]
+	var ann: Dictionary = meta.get("annotations", {})
+	return bool(ann.get("readOnly", false))
+
+
 func get_schema(method: String) -> Dictionary:
 	if _aliases.has(method):
 		method = _aliases[method]

@@ -2,6 +2,9 @@
 
 Copy-paste configs for the MCP clients we verified against. `godot-mcp-extended` is the server binary; adjust the path if you built it yourself. Run it from your game's root to omit `--project`.
 
+
+> **Protocolo**: el servidor negocia `2024-11-05` → `2026-07-28`. Con clientes que declaran la capacidad `elicitation`, la herramienta `ask_user` pregunta directamente por `elicitation/create`; en el resto de casos pregunta en el panel de Godot o usa `InputRequiredResult` (MRTR). Las extensiones `io.modelcontextprotocol/tasks` y `io.modelcontextprotocol/skills` se anuncian en `initialize`/`server/discover` cuando la versión del cliente las soporta.
+
 ## OpenCode
 
 Docs: <https://opencode.ai/docs/mcp-servers> · Config: `opencode.json` (project) or `~/.config/opencode/opencode.json`

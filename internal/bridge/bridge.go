@@ -63,16 +63,25 @@ type Bridge struct {
 	pending map[int64]chan *WireResponse
 	nextID  int64
 
+	// onNotification receives server→editor notification frames (no id):
+	// panel events (activity, skills, groups, runtime status) pushed by the
+	// Go server. May be nil.
+	onNotification func(method string, params map[string]any)
+
 	// readerDone is closed when the read loop exits.
 	readerDone chan struct{}
 	closed     bool
 }
 
 // wireResponse is the raw JSON-RPC response frame from the addon.
+// Notifications (server→editor pushes) reuse this struct with an empty id
+// and a Method instead.
 type WireResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method,omitempty"`
 	Result  json.RawMessage `json:"result"`
+	Params  json.RawMessage `json:"params,omitempty"`
 	Error   *WireError      `json:"error,omitempty"`
 }
 
@@ -159,6 +168,33 @@ func (b *Bridge) Connect(ctx context.Context) error {
 	return nil
 }
 
+// SetNotificationHandler installs the callback for notification frames.
+func (b *Bridge) SetNotificationHandler(fn func(method string, params map[string]any)) {
+	b.mu.Lock()
+	b.onNotification = fn
+	b.mu.Unlock()
+}
+
+// Notify pushes a notification frame (no id) to the editor addon: panel
+// events, catalog snapshots, runtime status. It never blocks the caller on
+// a slow editor: the socket write is synchronous but bounded.
+func (b *Bridge) Notify(method string, params map[string]any) error {
+	b.mu.Lock()
+	conn := b.conn
+	b.mu.Unlock()
+	if conn == nil || b.closed {
+		return ErrDisconnected
+	}
+	frame := map[string]any{"jsonrpc": "2.0", "method": method}
+	if params != nil {
+		frame["params"] = params
+	}
+	if err := conn.WriteJSON(frame); err != nil {
+		return fmt.Errorf("write notification: %w", err)
+	}
+	return nil
+}
+
 // GodotVersion returns the engine version the editor reported in its
 // handshake ack ("" when no editor is connected).
 func (b *Bridge) GodotVersion() string {
@@ -177,6 +213,17 @@ func (b *Bridge) readLoop(conn *websocket.Conn) {
 		if err != nil {
 			b.failAllPending(err)
 			return
+		}
+		// Notification frame (method, no id): panel event from the Go side.
+		if len(resp.ID) == 0 || string(resp.ID) == "null" {
+			if resp.Method != "" && b.onNotification != nil {
+				var params map[string]any
+				if len(resp.Params) > 0 {
+					_ = json.Unmarshal(resp.Params, &params)
+				}
+				b.onNotification(resp.Method, params)
+			}
+			continue
 		}
 		// Godot's JSON encodes every number as a float ("id":1.0), so the
 		// correlated request id must be parsed as float64 and narrowed.
@@ -321,12 +368,12 @@ func (b *Bridge) EnsureConnected() error {
 
 // RegistryEntry is one editor instance published in the registry.
 type RegistryEntry struct {
-	ProjectPath  string `json:"project_path"`
-	Port         int    `json:"port"`
-	TokenPath    string `json:"token_path"`
+	ProjectPath  string  `json:"project_path"`
+	Port         int     `json:"port"`
+	TokenPath    string  `json:"token_path"`
 	PID          float64 `json:"pid"`
-	StartedAt    int64  `json:"started_at"`
-	GodotVersion string `json:"godot_version,omitempty"`
+	StartedAt    int64   `json:"started_at"`
+	GodotVersion string  `json:"godot_version,omitempty"`
 }
 
 // registryDir returns the machine-wide registry directory where editor

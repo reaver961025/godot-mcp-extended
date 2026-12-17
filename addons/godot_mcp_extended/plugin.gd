@@ -1,12 +1,27 @@
 @tool
 extends EditorPlugin
-## Editor plugin entry point: instantiates the MCP WebSocket server node
-## inside the editor and cleans it up on exit. When the server's watchdog
-## reports a corrupt instance (repeated pump-thread deaths after script
-## reload storms), the whole node is torn down and rebuilt from a fresh
-## script load — including the tool registry and extension suites.
+## Editor plugin entry point for godot-mcp-extended 2.0:
+##
+##  - instantiates the MCP WebSocket server node inside the editor,
+##  - installs the panel event bus at /root/GodotMCPPanelBus,
+##  - wires the editor undo manager so MCP scene mutations become Ctrl+Z
+##    actions and the file journal stays consistent,
+##  - adds the dedicated MCP main-screen editor ("Godot MCP", next to the
+##    2D/3D tabs) with the live agent feed, command log, extension manager,
+##    undo/redo history, tool docs, groups/skills, runtime monitor and
+##    settings tabs. Disable it with the project setting
+##    godot_mcp_extended/panel_enabled = false.
+##
+## When the server's watchdog reports a corrupt instance (repeated
+## pump-thread deaths after script reload storms), the whole node is torn
+## down and rebuilt from a fresh script load — including the tool registry
+## and extension suites.
 
 const SERVER_SCRIPT := "res://addons/godot_mcp_extended/core/mcp_server.gd"
+const BUS_SCRIPT := "res://addons/godot_mcp_extended/core/panel_bus.gd"
+const PANEL_SCRIPT := "res://addons/godot_mcp_extended/panel/panel_main.gd"
+const ICON_PATH := "res://addons/godot_mcp_extended/assets/icon.svg"
+const PANEL_SETTING := "godot_mcp_extended/panel_enabled"
 # Delay before rebuilding so the reload storm that killed the old instance
 # has time to settle; rebuilding into a still-active storm just repeats it.
 const REBUILD_SETTLE_S := 5.0
@@ -17,48 +32,115 @@ const ALLOW_HEADLESS_ENV := "GODOT_MCP_ALLOW_HEADLESS"
 
 var _server: Node
 var _rebuilding := false
+var _bus: Node
+var _panel: Control
 
 
 func _enter_tree() -> void:
-	# A headless run gets no bridge unless explicitly allowed. During
-	# `godot --headless --import` the engine recompiles scripts while the first
-	# scan runs; a pump thread executing a script that is being reloaded dies
-	# with "Nonexistent function '_drain_replies'" and can take the whole
-	# process down with SIGSEGV (exit code 139), which fails the import.
-	# Nothing can connect to the bridge during a batch import anyway.
-	if DisplayServer.get_name() == "headless" and not _headless_allowed():
-		print("[Godot MCP] headless run: bridge not started (set %s=1 to start it)" % ALLOW_HEADLESS_ENV)
-		return
-	_spawn_server()
+        # A headless run gets no bridge unless explicitly allowed. During
+        # `godot --headless --import` the engine recompiles scripts while the first
+        # scan runs; a pump thread executing a script that is being reloaded dies
+        # with "Nonexistent function '_drain_replies'" and can take the whole
+        # process down with SIGSEGV (exit code 139), which fails the import.
+        # Nothing can connect to the bridge during a batch import anyway.
+        _install_panel_setting()
+        if DisplayServer.get_name() == "headless" and not _headless_allowed():
+                print("[Godot MCP] headless run: bridge not started (set %s=1 to start it)" % ALLOW_HEADLESS_ENV)
+                return
+        _install_bus()
+        _spawn_server()
+        _spawn_panel()
+
+
+func _install_panel_setting() -> void:
+        if not ProjectSettings.has_setting(PANEL_SETTING):
+                ProjectSettings.set_setting(PANEL_SETTING, true)
+        var info := {}
+        info["name"] = PANEL_SETTING
+        info["type"] = TYPE_BOOL
+        info["hint"] = PROPERTY_HINT_NONE
+        info["usage"] = PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_STORAGE
+        ProjectSettings.set_initial_value(PANEL_SETTING, true)
+        ProjectSettings.add_property_info(info)
 
 
 func _headless_allowed() -> bool:
-	var value := OS.get_environment(ALLOW_HEADLESS_ENV).strip_edges().to_lower()
-	return value in ["1", "true", "yes", "on"]
+        var value := OS.get_environment(ALLOW_HEADLESS_ENV).strip_edges().to_lower()
+        return value in ["1", "true", "yes", "on"]
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_server):
-		_server.queue_free()
-	_server = null
+        if is_instance_valid(_panel):
+                remove_control_from_main_screen(_panel)
+                _panel.queue_free()
+        _panel = null
+        if is_instance_valid(_bus):
+                _bus.queue_free()
+        _bus = null
+        if is_instance_valid(_server):
+                _server.queue_free()
+        _server = null
+
+
+func _install_bus() -> void:
+        if _bus != null and is_instance_valid(_bus):
+                return
+        _bus = load(BUS_SCRIPT).new()
+        _bus.name = "GodotMCPPanelBus"
 
 
 func _spawn_server() -> void:
-	_server = load(SERVER_SCRIPT).new()
-	_server.name = "GodotMCPServer"
-	_server.rebuild_requested.connect(_rebuild_server)
-	add_child(_server)
+        _server = load(SERVER_SCRIPT).new()
+        _server.name = "GodotMCPServer"
+        _server.rebuild_requested.connect(_rebuild_server)
+        _server.editor_undo_redo = get_undo_redo()
+        add_child(_server)
+        # The bus lives at /root (not under the server): server rebuilds must
+        # never free it. History and commands look it up by that exact path.
+        if _bus != null and is_instance_valid(_bus) and not _bus.is_inside_tree():
+                get_tree().root.add_child.call_deferred(_bus)
+
+
+func _panel_enabled() -> bool:
+        return bool(ProjectSettings.get_setting(PANEL_SETTING, true))
+
+
+func _spawn_panel() -> void:
+        if not _panel_enabled():
+                print("[Godot MCP] panel disabled (%s = false)" % PANEL_SETTING)
+                return
+        _panel = load(PANEL_SCRIPT).new()
+        _panel.name = "GodotMCPPanel"
+        add_control_to_main_screen(_panel, EditorPlugin.MAIN_SCREEN_EDITOR)
+
+
+func _make_visible(visible: bool) -> void:
+        if _panel != null and is_instance_valid(_panel):
+                _panel.call("set_visible", visible)
+
+
+func _has_main_screen() -> bool:
+        return _panel != null
+
+
+func _get_plugin_name() -> String:
+        return "Godot MCP"
+
+
+func _get_plugin_icon() -> Texture2D:
+        var tex: Texture2D = load(ICON_PATH)
+        return tex
 
 
 func _rebuild_server() -> void:
-	if _rebuilding:
-		return
-	_rebuilding = true
-	print("[Godot MCP] rebuilding MCP server node after corrupt instance")
-	if is_instance_valid(_server):
-		_server.queue_free()
-	_server = null
-	await get_tree().create_timer(REBUILD_SETTLE_S).timeout
-	if _rebuilding:
-		_rebuilding = false
-		_spawn_server()
+        if _rebuilding:
+                return
+        _rebuilding = true
+        print("[Godot MCP] rebuilding MCP server node after corrupt instance")
+        if is_instance_valid(_server):
+                _server.queue_free()
+        _server = null
+        await get_tree().create_timer(REBUILD_SETTLE_S).timeout
+        if _rebuilding:
+                _rebuilding = false
+                _spawn_server()
