@@ -13,3 +13,5 @@ go.work.sum
 Thumbs.db
 .idea/
 .vscode/
+
+/dist/
