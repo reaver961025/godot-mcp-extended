@@ -44,7 +44,7 @@ func register(registry: MCPToolRegistry, _server: Node) -> void:
 			"margins": {"description": "[w, h], default [0, 0]"},
 			"separation": {"description": "[w, h], default [0, 0]"},
 			"source_id": {"type": "integer", "description": "id of the new source (default: next free)"},
-			"create_tiles": {"type": "boolean", "default": false}}, ["path"], false)))
+			"create_tiles": {"type": "boolean", "default": false}}, [], false)))
 	registry.add("tileset.update", _update, g.call("Set top-level properties of a TileSet (tile_size, tile_shape, tile_layout, tile_offset_axis, uv_clipping, resource_name). Unknown properties and refused values are listed in `failed`.")
 		.with_schema(_schema({"properties": {"type": "object", "description": "{property: value}; tile_shape, tile_layout and tile_offset_axis accept their names"}}, ["properties"])))
 	registry.add("tileset.duplicate", _duplicate, g.call("Copy a TileSet file as saved on disk to a new path.")

@@ -25,7 +25,7 @@ Los nombres en el cable usan `_` (el addon registra `tilemap.cell_set`, el clien
 - [`ask_user` — preguntar al humano (1)](#ask_user--preguntar-al-humano-1) — 1 herramienta
 - [Herramientas del editor (51)](#herramientas-del-editor-51) — 51 herramientas
 - [Historial MCP (3)](#historial-mcp-3) — 3 herramientas
-- [Grupo `panel` (3)](#grupo-panel-3) — 3 herramientas
+- [Panel del editor (3)](#panel-del-editor-3) — 3 herramientas
 - [Grupo `tileset` — recursos TileSet (35)](#grupo-tileset-recursos-tileset-35) — 35 herramientas
 - [Grupo `tilemap` — nodos TileMapLayer y celdas (21)](#grupo-tilemap-nodos-tilemaplayer-y-celdas-21) — 21 herramientas
 - [Grupo `autotile` — terrenos nativos de Godot (18)](#grupo-autotile-terrenos-nativos-de-godot-18) — 18 herramientas
@@ -638,9 +638,9 @@ Lista el journal con el cursor de undo/redo: una entrada por llamada que cambió
 | --- | --- | --- | --- |
 | `limit` | integer | no | Máximo de entradas devueltas (por defecto 30, las más recientes). |
 
-## Grupo `panel` (3)
+## Panel del editor (3)
 
-Grupo a demanda (`discover_tools {"request": ["panel"]}`). Puente entre el agente y el panel "Godot MCP" del editor.
+Herramientas de la capa del editor (visibles en cuanto el editor está conectado, sin activar ningún grupo). Puente entre el agente y el panel "Godot MCP" del editor.
 
 #### `panel.elicit`
 
