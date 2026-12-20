@@ -48,6 +48,17 @@ func _enter_tree() -> void:
                 print("[Godot MCP] headless run: bridge not started (set %s=1 to start it)" % ALLOW_HEADLESS_ENV)
                 return
         _install_bus()
+        # The bus lands on /root this frame at the earliest (root may still
+        # be busy while the plugin is being set up). Spawn server + panel
+        # deferred so both _ready bodies resolve MCPPanelBus.instance() and
+        # the panel comes up with live data (status, docs, history).
+        _spawn_bridge.call_deferred()
+
+
+## Deferred from _enter_tree once the bus is guaranteed to be in the tree.
+func _spawn_bridge() -> void:
+        if _bus != null and is_instance_valid(_bus) and not _bus.is_inside_tree():
+                get_tree().root.add_child(_bus)
         _spawn_server()
         _spawn_panel()
 
@@ -59,7 +70,8 @@ func _install_panel_setting() -> void:
         info["name"] = PANEL_SETTING
         info["type"] = TYPE_BOOL
         info["hint"] = PROPERTY_HINT_NONE
-        info["usage"] = PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_STORAGE
+        # Note: add_property_info() does not accept "usage"; the setting is
+        # stored automatically once it is set on ProjectSettings.
         ProjectSettings.set_initial_value(PANEL_SETTING, true)
         ProjectSettings.add_property_info(info)
 
@@ -71,7 +83,6 @@ func _headless_allowed() -> bool:
 
 func _exit_tree() -> void:
         if is_instance_valid(_panel):
-                remove_control_from_main_screen(_panel)
                 _panel.queue_free()
         _panel = null
         if is_instance_valid(_bus):
@@ -87,6 +98,11 @@ func _install_bus() -> void:
                 return
         _bus = load(BUS_SCRIPT).new()
         _bus.name = "GodotMCPPanelBus"
+        # Install it on /root NOW: the server's and the panel's _ready both
+        # resolve MCPPanelBus.instance(), so the bus must already be in the
+        # tree when either runs. (Root is not busy here — the editor adds the
+        # plugin node after its own setup.)
+        get_tree().root.add_child(_bus)
 
 
 func _spawn_server() -> void:
@@ -97,6 +113,8 @@ func _spawn_server() -> void:
         add_child(_server)
         # The bus lives at /root (not under the server): server rebuilds must
         # never free it. History and commands look it up by that exact path.
+        # _install_bus already added it; this deferred add only covers odd
+        # timings (e.g. a root that was still busy during _enter_tree).
         if _bus != null and is_instance_valid(_bus) and not _bus.is_inside_tree():
                 get_tree().root.add_child.call_deferred(_bus)
 
@@ -111,7 +129,12 @@ func _spawn_panel() -> void:
                 return
         _panel = load(PANEL_SCRIPT).new()
         _panel.name = "GodotMCPPanel"
-        add_control_to_main_screen(_panel, EditorPlugin.MAIN_SCREEN_EDITOR)
+        # Godot 4 main-screen plugins add their control straight into the
+        # editor main screen container (add_control_to_main_screen is a Godot
+        # 3 API that no longer exists). The editor calls _make_visible when
+        # the "Godot MCP" tab is picked; hide it until then.
+        EditorInterface.get_editor_main_screen().add_child(_panel)
+        _make_visible(false)
 
 
 func _make_visible(visible: bool) -> void:
@@ -120,7 +143,10 @@ func _make_visible(visible: bool) -> void:
 
 
 func _has_main_screen() -> bool:
-        return _panel != null
+        # EditorNode::add_editor_plugin asks this BEFORE add_child() runs
+        # _enter_tree, so _panel is still null here. Answer from the project
+        # setting instead (the official docs pattern returns true).
+        return _panel_enabled()
 
 
 func _get_plugin_name() -> String:

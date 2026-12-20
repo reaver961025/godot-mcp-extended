@@ -70,6 +70,8 @@ The editor tab bar gains **Godot MCP** (next to 2D/3D/Script): that is the dedic
 
 The third-party addon suites (Better Terrain, Dialogic, Nexus Quest Weaver) are not built in: each one is an independent addon you install separately. The easy way is the **panel marketplace**: open **Godot MCP → Catalog → Refresh catalog** and press Install on the extension you want. The panel downloads the release ZIP, extracts it into `addons/` (with backup), hot-reloads the catalog and your MCP clients get `tools/list_changed`.
 
+> If your network shares an IP (office, CI) and the catalog returns `HTTP 403` —GitHub's anonymous cap is 60 requests/hour per IP— export `GODOT_MCP_GITHUB_TOKEN` with a personal token and the catalog will use it automatically; you can also set it in `res://.godot-mcp/panel.cfg` under `[marketplace]` as `token = "…"`.
+
 Manually: download the ZIP from [godot-mcp-extensions/releases](https://github.com/reaver961025/godot-mcp-extensions/releases) and unzip it at the project root:
 
 ```bash

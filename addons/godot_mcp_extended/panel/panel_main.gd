@@ -36,6 +36,11 @@ var status_label: Label
 func _ready() -> void:
         bus = MCPPanelBus.instance()
         custom_minimum_size = Vector2(360, 0)
+        # The editor main screen hosts this panel inside its own VBox; without
+        # EXPAND_FILL the panel only takes its minimum height and the
+        # TabContainer pages collapse to a single row.
+        size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        size_flags_vertical = Control.SIZE_EXPAND_FILL
         _build_ui()
         _wire_bus()
 

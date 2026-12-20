@@ -22,6 +22,7 @@ const CONFIG_PATH := "res://.godot-mcp/panel.cfg"
 const BACKUP_DIR := "res://.godot-mcp/marketplace_backup"
 const DOWNLOAD_DIR := "user://marketplace"
 const TAG_REGEX := "^([a-z_]+)-v(\\d+\\.\\d+\\.\\d+)$"
+const TOKEN_ENV := "GODOT_MCP_GITHUB_TOKEN"
 
 var bus: Node = null
 var _repo := DEFAULT_REPO
@@ -89,6 +90,7 @@ func _build() -> void:
         add_child(repo_row)
 
         _table = Tree.new()
+        _table.hide_root = true  # flat table: rows render as top level
         _table.columns = 5
         _table.set_column_title(0, "Extensión")
         _table.set_column_title(1, "Instalada")
@@ -191,13 +193,27 @@ func _refresh_catalog() -> void:
         _http = HTTPRequest.new()
         add_child(_http)
         _http.request_completed.connect(_on_request_completed)
+        var err := _http.request("https://api.github.com/repos/%s/releases?per_page=100" % _repo, _github_headers())
+        if err != OK:
+                _fail_request("no se pudo iniciar la petición (%d)" % err)
+
+
+## GitHub API headers. Anonymous calls are capped at 60/h per IP — behind a
+## shared IP the catalog gets HTTP 403; a personal token (env var
+## GODOT_MCP_GITHUB_TOKEN, or marketplace/token in panel.cfg) lifts it.
+func _github_headers() -> PackedStringArray:
         var headers := PackedStringArray([
                 "Accept: application/vnd.github+json",
                 "User-Agent: godot-mcp-extended-panel",
         ])
-        var err := _http.request("https://api.github.com/repos/%s/releases?per_page=100" % _repo, headers)
-        if err != OK:
-                _fail_request("no se pudo iniciar la petición (%d)" % err)
+        var token := OS.get_environment(TOKEN_ENV).strip_edges()
+        if token == "":
+                var cfg := ConfigFile.new()
+                if cfg.load(CONFIG_PATH) == OK:
+                        token = String(cfg.get_value("marketplace", "token", "")).strip_edges()
+        if token != "":
+                headers.append("Authorization: Bearer " + token)
+        return headers
 
 
 func _fail_request(msg: String) -> void:
@@ -365,7 +381,7 @@ func _redraw() -> void:
                 item.set_text(4, "%d KiB" % (int(entry.get("size", 0)) / 1024))
                 item.set_metadata(0, id)
                 item.set_metadata(1, String(entry.get("notes", "")))
-                item.set_tooltip(3, String(entry.get("tag", "")))
+                item.set_tooltip_text(3, String(entry.get("tag", "")))
                 var btn_icon := "Load"
                 if installed != "" and _version_cmp(available, installed) > 0:
                         btn_icon = "Reload"

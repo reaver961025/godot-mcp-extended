@@ -59,6 +59,7 @@ func _build() -> void:
         add_child(url_row)
 
         _table = Tree.new()
+        _table.hide_root = true  # flat table: rows render as top level
         _table.columns = 4
         _table.set_column_title(0, "Suite")
         _table.set_column_title(1, "Pack")

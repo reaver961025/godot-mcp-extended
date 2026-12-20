@@ -38,6 +38,7 @@ func _ready() -> void:
 	feed_label.text = "Llamadas runtime_* recientes"
 	add_child(feed_label)
 	_feed = Tree.new()
+	_feed.hide_root = true  # flat table: rows render as top level
 	_feed.columns = 3
 	_feed.set_column_title(0, "Hora")
 	_feed.set_column_title(1, "Tool")

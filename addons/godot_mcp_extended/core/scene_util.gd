@@ -66,6 +66,21 @@ static func mark_unsaved() -> void:
                 EditorInterface.mark_scene_as_unsaved()
 
 
+## Calls a lambda Callable on behalf of an UndoRedo action (see undoable()).
+## The editor UndoRedo only accepts (Object, "method", args...) since the
+## Callable overload was removed; lambdas ride through this bridge node,
+## which stays alive under the editor root so a late Ctrl+Z/R still finds it.
+class MCPUndoBridge extends Node:
+        var do_cb: Callable = Callable()
+        var undo_cb: Callable = Callable()
+
+        func run_do() -> void:
+                do_cb.call()
+
+        func run_undo() -> void:
+                undo_cb.call()
+
+
 ## Run a scene-tree mutation as an undoable editor action so it shows up in
 ## the editor's own Ctrl+Z history. `do_cb` performs the change and
 ## `undo_cb` reverses it; both usually capture the affected nodes. When the
@@ -77,9 +92,13 @@ static func undoable(server: Node, action_name: String, context: Node, do_cb: Ca
         if ur == null:
                 do_cb.call()
                 return
-        ur.create_action(action_name, UndoRedoMergeMode.MERGE_DISABLE, context)
-        ur.add_do_method(do_cb)
-        ur.add_undo_method(undo_cb)
+        var bridge := MCPUndoBridge.new()
+        bridge.do_cb = do_cb
+        bridge.undo_cb = undo_cb
+        context.get_tree().root.add_child.call_deferred(bridge)
+        ur.create_action(action_name, UndoRedo.MergeMode.MERGE_DISABLE, context)
+        ur.add_do_method(bridge, "run_do")
+        ur.add_undo_method(bridge, "run_undo")
         ur.commit_action(true)
         mark_unsaved()
 

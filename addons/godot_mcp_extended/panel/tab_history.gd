@@ -47,6 +47,7 @@ func _ready() -> void:
 	add_child(toolbar)
 
 	_list = Tree.new()
+	_list.hide_root = true  # flat table: rows render as top level
 	_list.columns = 4
 	_list.set_column_title(0, "Cuando")
 	_list.set_column_title(1, "Tool")
