@@ -244,6 +244,7 @@ func _parse_catalog(body: PackedByteArray) -> void:
                 _status.text = "[error] respuesta de GitHub inesperada."
                 return
         _catalog = []
+        var by_id := {}
         var tag_re := RegEx.new()
         tag_re.compile(TAG_REGEX)
         for rel in parsed:
@@ -264,7 +265,7 @@ func _parse_catalog(body: PackedByteArray) -> void:
                                 break
                 if asset_url == "":
                         continue
-                _catalog.append({
+                var entry := {
                         "id": m.get_string(1),
                         "version": m.get_string(2),
                         "tag": tag,
@@ -273,7 +274,14 @@ func _parse_catalog(body: PackedByteArray) -> void:
                         "asset": asset_name,
                         "url": asset_url,
                         "size": size,
-                })
+                }
+                # One row per extension: the API lists every release, so
+                # keep only the newest version per id (_version_cmp guards
+                # against unexpected ordering).
+                var known: Variant = by_id.get(m.get_string(1))
+                if known == null or _version_cmp(String(entry["version"]), String(known["version"])) > 0:
+                        by_id[m.get_string(1)] = entry
+        _catalog = by_id.values()
         _refresh_installed()
         _redraw()
         _status.text = "Catálogo actualizado: %d extensiones disponibles en %s." % [_catalog.size(), _repo]
@@ -297,6 +305,27 @@ func _refresh_installed() -> void:
                                 _installed[String(manifest.get("id", name))] = String(manifest.get("version", "?"))
                 name = addons.get_next()
         addons.list_dir_end()
+        # The pack release carries no manifest of its own (it bundles the
+        # three extension addons). Treat the pack as installed — at the
+        # lowest installed version — when every extension listed in the
+        # catalog is present, so its row does not read "no instalada"
+        # forever after a pack install.
+        var missing := false
+        var min_ver := ""
+        for entry in _catalog:
+                var eid := String(entry.get("id", ""))
+                if eid == "" or eid == "pack":
+                        continue
+                if _installed.has(eid):
+                        var ver := String(_installed[eid])
+                        if min_ver == "" or _version_cmp(ver, min_ver) < 0:
+                                min_ver = ver
+                else:
+                        missing = true
+        if min_ver != "" and not missing:
+                _installed["pack"] = min_ver
+        else:
+                _installed.erase("pack")
 
 
 func _read_manifest(path: String) -> Dictionary:
