@@ -127,6 +127,50 @@ La pestaña aparece junto a **2D/3D** y concentra todo el control del puente:
 
 Los eventos llegan en ambas direcciones: el servidor emite actividad (incluidas las herramientas de archivos, que no pasan por el editor) y el panel reacciona (al habilitar una extensión, el catálogo se refresca y tu cliente MCP recibe `tools/list_changed`).
 
+### Tour en capturas (editor real Godot 4.7.2)
+
+Las capturas siguientes salen de un editor **Godot 4.7.2** real con el addon activo; úsalas como tutorial visual de cada sub-pestaña.
+
+**Vista general** — la pestaña **Godot MCP** aparece en la pantalla principal, junto a 2D/3D:
+
+![Vista general del panel "Godot MCP" en Godot 4.7.2](docs/screenshots/00_editor.png)
+
+**Actividad** — feed en vivo de cada llamada del agente (hora, cliente, tool, duración, OK/ERROR) más dashboard de uso: top de herramientas, tasa de error, duración media y actividad por hora:
+
+![Sub-pestaña Actividad: feed en vivo y dashboard de uso](docs/screenshots/01_actividad.png)
+
+**Log** — log persistente de comandos con filtro de texto y exportación a `user://godot_mcp/logs/`:
+
+![Sub-pestaña Log: log persistente con filtro y exportación](docs/screenshots/02_log.png)
+
+**Extensiones** — suites instaladas (builtin + packs) con su estado; doble clic para habilitar/deshabilitar; instalación de packs por URL de ZIP o archivo local:
+
+![Sub-pestaña Extensiones: suites y packs instalados](docs/screenshots/03_extensiones.png)
+
+**Catálogo** — el marketplace de extensiones: releases de godot-mcp-extensions con versión instalada vs. disponible y botones Instalar / Actualizar / Desinstalar por fila:
+
+![Sub-pestaña Catálogo: marketplace de extensiones](docs/screenshots/04_catalogo.png)
+
+**Historial** — journal de ediciones del agente con Deshacer/Rehacer por paso, acceso al undo/redo nativo del editor y botón de vaciado:
+
+![Sub-pestaña Historial: journal con deshacer/rehacer](docs/screenshots/05_historial.png)
+
+**Docs** — todas las herramientas registradas con descripción, grupo, anotaciones y esquema JSON, con buscador y ejemplo copiable:
+
+![Sub-pestaña Docs: documentación de herramientas](docs/screenshots/06_docs.png)
+
+**Grupos/Skills** — los 21 grupos a demanda con su estado de activación y el listado de skills MCP (builtin + proyecto) con su contenido:
+
+![Sub-pestaña Grupos/Skills: grupos a demanda y skills](docs/screenshots/07_grupos_skills.png)
+
+**Runtime** — botones Jugar/Parar/Escena actual, estado del hub de runtime (juego conectado, pid) y feed de llamadas `runtime_*`:
+
+![Sub-pestaña Runtime: control del juego en ejecución](docs/screenshots/08_runtime.png)
+
+**Ajustes** — estado del puente (puerto, clientes, herramientas, journal), habilitar/deshabilitar el panel y copiar token:
+
+![Sub-pestaña Ajustes: estado del puente](docs/screenshots/09_ajustes.png)
+
 ## Protocolo MCP 2026-07-28
 
 El servidor habla la revisión **2026-07-28** del protocolo y negocia la versión automáticamente en `initialize` (y en `server/discover` para clientes stateless), anunciando solo las capacidades que el cliente declara. El campo `protocol.latest_version` de `get_status` siempre te dice qué revisión está activa.

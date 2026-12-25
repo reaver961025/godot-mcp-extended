@@ -127,6 +127,50 @@ The tab sits next to **2D/3D** and concentrates the bridge controls:
 
 Events flow both ways: the server emits activity (including file tools, which bypass the editor) and the panel reacts (enabling an extension refreshes the catalog and your MCP client gets `tools/list_changed`).
 
+### Screenshot tour (real Godot 4.7.2 editor)
+
+The screenshots below come from a real **Godot 4.7.2** editor with the addon enabled; use them as a visual tutorial of every sub-tab (tab labels are shown exactly as they appear in the UI).
+
+**Overview** — the **Godot MCP** tab sits on the main screen, next to 2D/3D:
+
+![Overview of the "Godot MCP" panel in Godot 4.7.2](docs/screenshots/00_editor.png)
+
+**Actividad** — live feed of every agent call (time, client, tool, duration, OK/ERROR) plus a usage dashboard: top tools, error rate, mean duration and hourly activity:
+
+![Actividad sub-tab: live feed and usage dashboard](docs/screenshots/01_actividad.png)
+
+**Log** — persistent command log with text filter and export to `user://godot_mcp/logs/`:
+
+![Log sub-tab: persistent log with filter and export](docs/screenshots/02_log.png)
+
+**Extensiones** — installed suites (built-in + packs) with their state; double-click to enable/disable; install packs from a ZIP URL or a local file:
+
+![Extensiones sub-tab: installed suites and packs](docs/screenshots/03_extensiones.png)
+
+**Catálogo** — the extension marketplace: godot-mcp-extensions releases with installed vs. available versions and per-row Install / Update / Uninstall buttons:
+
+![Catálogo sub-tab: extension marketplace](docs/screenshots/04_catalogo.png)
+
+**Historial** — the agent-edit journal with per-step Undo/Redo, access to the editor's native undo/redo and a purge button:
+
+![Historial sub-tab: journal with undo/redo](docs/screenshots/05_historial.png)
+
+**Docs** — every registered tool with description, group, annotations and JSON schema, with search and a copyable example:
+
+![Docs sub-tab: tool documentation](docs/screenshots/06_docs.png)
+
+**Grupos/Skills** — the 21 on-demand groups with their activation state and the MCP skills list (built-in + project) with their content:
+
+![Grupos/Skills sub-tab: on-demand groups and skills](docs/screenshots/07_grupos_skills.png)
+
+**Runtime** — Play/Stop/current-scene buttons, runtime hub state (game connected, pid) and a feed of `runtime_*` calls:
+
+![Runtime sub-tab: running game control](docs/screenshots/08_runtime.png)
+
+**Ajustes** — bridge state (port, clients, tools, journal), enable/disable the panel, copy token:
+
+![Ajustes sub-tab: bridge state](docs/screenshots/09_ajustes.png)
+
 ## MCP protocol 2026-07-28
 
 The server speaks protocol revision **2026-07-28** and negotiates the version automatically in `initialize` (and in `server/discover` for stateless clients), announcing only the capabilities the client declares. `get_status` reports the active revision in `protocol.latest_version`.
